@@ -1,4 +1,4 @@
-# Backtag (working title)
+# Backtag
 
 A no-install, no-account party game. Everyone opens a link on their phone and secretly picks a character, and the app deals the characters out so nobody gets their own pick. Your screen shows everyone else's character but never yours. Ask yes-or-no questions out loud until you work out who you are.
 
