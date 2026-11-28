@@ -874,6 +874,10 @@ dialog .maker-foot {
 .lock-item:not([data-locked]) svg[role='img'] {
   opacity: 0.45;
 }
+.lock-item[data-offline] svg[role='img'] {
+  filter: grayscale(1);
+  opacity: 0.25;
+}
 .lock-mark {
   position: absolute;
   right: -2px;
@@ -1139,6 +1143,12 @@ dialog .maker-foot {
   min-height: 48px;
   padding: 0 8px;
   background: var(--surface);
+}
+.btn-vote[data-choice='yes'] {
+  background: var(--go-tint);
+}
+.btn-vote[data-choice='no'] {
+  background: #ffe9e7;
 }
 .btn-vote[aria-pressed='true'] {
   background: var(--ink);

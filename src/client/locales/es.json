@@ -219,5 +219,9 @@
     "one": "Si quien tiene el turno falla, sigue el siguiente jugador.",
     "other": "Si quien tiene el turno falla {count} veces, sigue el siguiente jugador."
   },
-  "missLimit": "Fallos por turno"
+  "missLimit": "Fallos por turno",
+  "dealNow": {
+    "one": "Empezar sin esa persona (1 se pierde esta ronda)",
+    "other": "Empezar sin ellos ({count} se pierden esta ronda)"
+  }
 }

@@ -34,3 +34,8 @@ export const LINK_MAX_BYTES = 1_500_000
 export const HOST_GRACE_MS = 45_000
 /** Highest "wrong guesses per turn" the host can set. */
 export const MISS_LIMIT_MAX = 9
+/** Clients ping this often; the room answers without waking up (hibernation auto-response). */
+export const HEARTBEAT_MS = 25_000
+/** A socket that hasn't pinged for this long is dead (sleeping PC, lost network) and its player goes offline.
+ *  Above a minute because desktop browsers can slow background-tab timers to once a minute. */
+export const STALE_MS = 90_000

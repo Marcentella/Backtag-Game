@@ -432,7 +432,7 @@ function PickPhase({ view, send, onLeave }: { view: View; send: Send; onLeave: (
         <h2 className="panel-title">{waiting ? t('waitingForCount', { count: waiting }) : t('dealing')}</h2>
         <ul className="lock-row">
           {active.map(p => (
-            <li key={p.id} className="lock-item" data-locked={p.locked || undefined}>
+            <li key={p.id} className="lock-item" data-locked={p.locked || undefined} data-offline={!p.connected || undefined}>
               <Avatar a={p.avatar} size={44} label={p.name} />
               <span className="lock-mark" aria-label={p.locked ? t('lockedFor', { name: p.name }) : t('pickingFor', { name: p.name })}>
                 {p.locked ? <Icon name="check" size={14} /> : null}
@@ -440,6 +440,11 @@ function PickPhase({ view, send, onLeave }: { view: View; send: Send; onLeave: (
             </li>
           ))}
         </ul>
+        {view.hostId === view.me && waiting > 0 && active.length - waiting >= MIN_PLAYERS && (
+          <button className="btn btn-secondary btn-block" onClick={() => send({ t: 'dealNow' })}>
+            {t('dealNow', { count: waiting })}
+          </button>
+        )}
       </section>
       <button className="btn btn-ghost" onClick={onLeave}>
         <Icon name="leave" size={18} />

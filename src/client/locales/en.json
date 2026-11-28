@@ -222,5 +222,9 @@
     "one": "If whoever’s turn it is guesses wrong, the next player goes.",
     "other": "If whoever’s turn it is guesses wrong {count} times, the next player goes."
   },
-  "missLimit": "Wrong guesses per turn"
+  "missLimit": "Wrong guesses per turn",
+  "dealNow": {
+    "one": "Start without them (1 sits this round out)",
+    "other": "Start without them ({count} sit this round out)"
+  }
 }

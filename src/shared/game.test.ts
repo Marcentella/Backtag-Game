@@ -178,6 +178,23 @@ describe('game flow', () => {
     expect(g.handle(host, { t: 'turn', player: current }, 0)).toBe('notAllowed')
   })
 
+  it('host can deal without players who never picked; they sit the round out', () => {
+    const { g, ids } = room(4)
+    const host = g.s.hostId!
+    g.handle(host, { t: 'start' }, 0)
+    g.handle(ids[0], { t: 'pick', char: { name: 'A' } }, 0)
+    expect(g.handle(host, { t: 'dealNow' }, 0)).toBe('notEnough')
+    g.handle(ids[1], { t: 'pick', char: { name: 'B' } }, 0)
+    expect(g.handle(ids[1], { t: 'dealNow' }, 0)).toBe('notAllowed')
+    expect(g.handle(host, { t: 'dealNow' }, 0)).toBeNull()
+    expect(g.s.phase).toBe('play')
+    expect(Object.keys(g.s.cards).sort()).toEqual([ids[0], ids[1]].sort())
+    expect(g.s.players.filter(p => p.spectator).map(p => p.id).sort()).toEqual([ids[2], ids[3]].sort())
+    g.handle(host, { t: 'end' }, 0)
+    g.handle(host, { t: 'rematch' }, 0)
+    expect(g.s.players.every(p => !p.spectator)).toBe(true)
+  })
+
   it('a wrong guess by whoever holds the turn passes it, unless the host turns that off', () => {
     const { g, ids } = dealt(3)
     const host = g.s.hostId!

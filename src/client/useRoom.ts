@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ClientMsg, View } from '../shared/game'
+import { HEARTBEAT_MS } from '../shared/config'
 import { type Profile, roomToken } from './lib'
 
 // Errors after which reconnecting is pointless.
@@ -27,6 +28,7 @@ export function useRoom(code: string, profile: Profile): RoomConn {
     let stopped = false
     let retry = 0
     let timer: ReturnType<typeof setTimeout> | undefined
+    let beat: ReturnType<typeof setInterval> | undefined
 
     const connect = () => {
       clearTimeout(timer)
@@ -38,6 +40,10 @@ export function useRoom(code: string, profile: Profile): RoomConn {
         setOnline(true)
         const { name, avatar } = profileRef.current
         sock.send(JSON.stringify({ t: 'hello', token: roomToken(code), name, avatar }))
+        // Heartbeat: the server marks us offline if these stop (see sweep() in the worker).
+        sock.send('ping')
+        clearInterval(beat)
+        beat = setInterval(() => sock.readyState === WebSocket.OPEN && sock.send('ping'), HEARTBEAT_MS)
       }
       sock.onmessage = e => {
         let m: any
@@ -46,7 +52,7 @@ export function useRoom(code: string, profile: Profile): RoomConn {
         } catch {
           return
         }
-        if (m.t === 'state') setView(m.view)
+        if (m?.t === 'state') setView(m.view)
         else if (m.t === 'error') {
           if (FATAL.has(m.code)) {
             stopped = true
@@ -56,6 +62,7 @@ export function useRoom(code: string, profile: Profile): RoomConn {
       }
       sock.onclose = () => {
         if (ws.current === sock) ws.current = null
+        clearInterval(beat)
         setOnline(false)
         if (stopped) return
         // Back off: 0.5s, 1s, 2s ... capped at 8s.
@@ -71,6 +78,7 @@ export function useRoom(code: string, profile: Profile): RoomConn {
     return () => {
       stopped = true
       clearTimeout(timer)
+      clearInterval(beat)
       document.removeEventListener('visibilitychange', wake)
       removeEventListener('online', wake)
       ws.current?.close()

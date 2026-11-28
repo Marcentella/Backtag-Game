@@ -74,6 +74,7 @@ export function pointsFor(place: number, dealt: number, preset: Preset = 'simple
 export type ClientMsg =
   | { t: 'start' }
   | { t: 'pick'; char: Character }
+  | { t: 'dealNow' } // host, pick phase: deal to whoever has picked; the rest sit this round out
   | { t: 'next' } // pass: the current player, or the host skipping them
   | { t: 'turn'; player: string } // host hands the turn to anyone still playing
   | { t: 'guess' }
@@ -315,6 +316,13 @@ export class Game {
         const holder = s.phase === 'play' && Object.keys(s.cards).find(h => s.cards[h].char === null && s.cards[h].by === id)
         if (!holder) return 'notAllowed'
         s.cards[holder] = { char, by: id }
+        return null
+      }
+      case 'dealNow': {
+        if (s.phase !== 'pick' || s.hostId !== id) return 'notAllowed'
+        if (this.active.filter(p => s.picks[p.id]).length < MIN_PLAYERS) return 'notEnough'
+        for (const p of this.active) if (!s.picks[p.id]) p.spectator = true // back in on the next round
+        this.maybeDeal(now)
         return null
       }
       case 'next':

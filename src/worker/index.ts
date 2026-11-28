@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
-import { BRAND, CODE_ALPHABET, CODE_LENGTH, CREATE_PER_MIN, JOINS_PER_MIN, LINK_MAX_BYTES, ROOM_TTL_MS, UPLOAD_MAX_BYTES } from '../shared/config'
+import { BRAND, CODE_ALPHABET, CODE_LENGTH, CREATE_PER_MIN, JOINS_PER_MIN, LINK_MAX_BYTES, ROOM_TTL_MS, STALE_MS, UPLOAD_MAX_BYTES } from '../shared/config'
 import { Game, type ClientMsg, type RoomState } from '../shared/game'
 import { uploadPath } from '../shared/sources'
 import { enabledProviders, type ProviderEnv, searchProviders } from './providers'
@@ -70,6 +70,8 @@ export class Room extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
+    // Heartbeat answered by the runtime itself, so pings never wake the room; sweep() reads the timestamps.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
     ctx.blockConcurrencyWhile(async () => {
       const s = await ctx.storage.get<RoomState>('room')
       if (s) this.game = new Game(s)
@@ -193,8 +195,28 @@ export class Room extends DurableObject<Env> {
       await this.ctx.storage.deleteAll() // state and every uploaded picture
       return
     }
+    this.sweep(now)
     this.game.tick(now)
     await this.commit()
+  }
+
+  /** A sleeping PC or dropped network can leave a socket open with nobody behind it, and no close
+   *  event ever comes. Sockets that stopped pinging are closed and their players marked offline.
+   *  Sockets that never pinged (a page loaded before the heartbeat existed) are left alone. */
+  private sweep(now: number) {
+    const g = this.game!
+    const live = new Set<string>()
+    for (const ws of this.ctx.getWebSockets()) {
+      const id = (ws.deserializeAttachment() as { id: string } | null)?.id
+      if (!id) continue
+      const seen = this.ctx.getWebSocketAutoResponseTimestamp(ws)
+      if (seen && now - seen.getTime() > STALE_MS) {
+        try {
+          ws.close(4001, 'stale')
+        } catch {}
+      } else live.add(id)
+    }
+    for (const p of g.s.players) if (p.connected && !live.has(p.id)) g.disconnect(p.id, now)
   }
 
   private reject(ws: WebSocket, code: string) {
@@ -223,7 +245,9 @@ export class Room extends DurableObject<Env> {
     const dropped = g.takeDropped().map(id => `img:${id}`)
     for (let i = 0; i < dropped.length; i += 128) await this.ctx.storage.delete(dropped.slice(i, i + 128))
     const expiry = g.s.lastActivity + ROOM_TTL_MS
-    await this.ctx.storage.setAlarm(Math.min(g.nextDeadline() ?? expiry, expiry))
+    // While anyone is online, wake every half STALE_MS to sweep dead sockets.
+    const sweepAt = g.s.players.some(p => p.connected) ? now + STALE_MS / 2 : expiry
+    await this.ctx.storage.setAlarm(Math.min(g.nextDeadline() ?? expiry, expiry, sweepAt))
   }
 }
 
