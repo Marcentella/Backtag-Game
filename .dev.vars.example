@@ -1,0 +1,8 @@
+# Keys go in .dev.vars (git ignores it). Leave this file blank: it IS committed.
+# Optional character-data providers. Copy to .dev.vars for local dev; in production use
+# `npx wrangler secret put <NAME>`. Each provider stays off until its key is set.
+# Comic Vine: https://comicvine.gamespot.com/api/  (free key, non-commercial use)
+COMICVINE_KEY=
+# IGDB: create a Twitch developer app at https://dev.twitch.tv/console/apps
+IGDB_CLIENT_ID=
+IGDB_CLIENT_SECRET=

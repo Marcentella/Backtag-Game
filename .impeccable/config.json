@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/client/styles.css"
+        ],
+        "createdAt": "2026-11-28T02:58:22.055Z",
+        "reason": "Claude triage: flagged lines are circular colour swatches (.swatch) with an inset bottom shade for a pressable-token look, not a side-accent card"
+      }
+    ]
+  }
+}
