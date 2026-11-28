@@ -102,8 +102,9 @@ export type MsgKey = keyof typeof en
 const initialLang = ((): Lang => {
   const saved = local.get('lang')
   if (saved && saved in LANGS) return saved as Lang
-  const nav = (typeof navigator !== 'undefined' ? navigator.language : 'en').slice(0, 2)
-  return nav in LANGS ? (nav as Lang) : 'en'
+  // First of the browser's preferred languages we have, e.g. ['ca', 'es-ES', 'en'] -> es.
+  const prefs = typeof navigator !== 'undefined' ? (navigator.languages?.length ? navigator.languages : [navigator.language]) : []
+  return (prefs.map(l => l.slice(0, 2).toLowerCase()).find(l => l in LANGS) as Lang | undefined) ?? 'en'
 })()
 export const langStore = store<Lang>(initialLang)
 export function setLang(l: Lang) {

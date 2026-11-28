@@ -1,6 +1,6 @@
 // Server-authoritative game logic. Pure: no I/O, time is passed in. The Durable Object
 // wraps this; tests drive it directly.
-import { CHAR_DESC_MAX, CHAR_NAME_MAX, HOST_GRACE_MS, MAX_PLAYERS, MIN_PLAYERS, NICK_MAX, UPLOADS_PER_ROUND, VOTE_TIMEOUT_MS } from './config'
+import { CHAR_DESC_MAX, CHAR_NAME_MAX, HOST_GRACE_MS, MAX_PLAYERS, MISS_LIMIT_MAX, MIN_PLAYERS, NICK_MAX, UPLOADS_PER_ROUND, VOTE_TIMEOUT_MS } from './config'
 import { type Avatar, isAvatar } from './avatar'
 import { isAllowedImg, isAllowedLink, isSource, type Source, uploadIdOf } from './sources'
 
@@ -45,22 +45,28 @@ export type RoomState = {
   scoring: Preset
   /** Last room-wide announcement (scoring changed, scores reset), so every phone can show it. */
   notice: Notice | null
+  /** After `missLimit` wrong guesses by whoever holds the turn, it passes on. The host sets both. */
+  passOnMiss: boolean
+  missLimit: number
+  /** Wrong guesses by the current turn holder this turn. */
+  turnMisses: number
 }
 
 export const PRESETS = ['simple', 'podium', 'race'] as const
 export type Preset = (typeof PRESETS)[number]
-export type Notice = { id: number; kind: 'scoring' | 'reset'; by: string; preset?: Preset }
+export type Notice = { id: number; kind: 'scoring' | 'reset' | 'retract'; by: string; preset?: Preset }
 
 /**
  * Points for finishing `place` (0 = first to guess, -1 = gave up or never guessed) among `dealt` players.
  * Every preset follows one rule: any right guess beats giving up.
  * - simple: 1st 2, any other right guess 1
- * - podium: 5, 4, 3, then 1 for any later right guess
+ * - podium: 5, 4, 3 for up to three places, 1 for any other right guess. The last place is never on the
+ *           podium, so small games keep the gap: 2 players 5/1, 3 players 5/4/1, 4 players 5/4/3/1.
  * - race:   N players: N, N-1, … down to 1 (skribbl-style)
  */
 export function pointsFor(place: number, dealt: number, preset: Preset = 'simple'): number {
   if (place < 0) return 0
-  if (preset === 'podium') return [5, 4, 3][place] ?? 1
+  if (preset === 'podium') return place < Math.min(3, dealt - 1) ? [5, 4, 3][place] : 1
   if (preset === 'race') return Math.max(1, dealt - place)
   return place === 0 ? 2 : 1
 }
@@ -72,8 +78,10 @@ export type ClientMsg =
   | { t: 'turn'; player: string } // host hands the turn to anyone still playing
   | { t: 'guess' }
   | { t: 'giveUp' }
+  | { t: 'retract' } // take back your own guess before anyone votes on it
   | { t: 'scoring'; preset: Preset } // host, between rounds
   | { t: 'resetScores' } // host, between rounds: a fresh match in the same room
+  | { t: 'passOnMiss'; on: boolean; limit: number } // host, any time
   | { t: 'veto'; holder: string }
   | { t: 'ballot'; vote: number; choice: Ballot }
   | { t: 'end' }
@@ -97,12 +105,16 @@ export type View = {
   history: RoomState['history']
   scoring: Preset
   notice: Notice | null
+  passOnMiss: boolean
+  missLimit: number
   turn: string | null
   vote: { id: number; kind: VoteKind; subject: string; voters: number; cast: number; mine: Ballot | null; canVote: boolean; deadline: number } | null
   queued: number
   result: Result | null
   myPick: Character | null
   repickFor: string | null
+  /** My guess is waiting behind another vote (so I can still take it back). */
+  myGuessQueued: boolean
 }
 
 // ---------- pure helpers ----------
@@ -196,6 +208,9 @@ export class Game {
     s.history ??= []
     s.scoring ??= 'simple'
     s.notice ??= null
+    s.passOnMiss ??= true
+    s.missLimit ??= 1
+    s.turnMisses ??= 0
   }
 
   takeDropped(): string[] {
@@ -225,7 +240,7 @@ export class Game {
     return new Game({
       code, phase: 'lobby', hostId: null, players: [], picks: {}, cards: {}, winners: [],
       turn: null, vote: null, queue: [], result: null, seq: 0, round: 0, lastActivity: now, uploads: {},
-      hostAwaySince: null, gaveUp: [], dealt: 0, history: [], scoring: 'simple', notice: null,
+      hostAwaySince: null, gaveUp: [], dealt: 0, history: [], scoring: 'simple', notice: null, passOnMiss: true, missLimit: 1, turnMisses: 0,
     })
   }
 
@@ -304,16 +319,31 @@ export class Game {
       }
       case 'next':
         if (s.phase !== 'play' || (s.turn !== id && s.hostId !== id)) return 'notAllowed'
-        s.turn = this.nextTurn(s.turn)
+        this.setTurn(this.nextTurn(s.turn))
         return null
       case 'turn':
         if (s.phase !== 'play' || s.hostId !== id || !this.canHoldTurn(m.player)) return 'notAllowed'
-        s.turn = m.player
+        this.setTurn(m.player)
         return null
       case 'guess':
         if (!this.canVoteOn('guess', id)) return 'notAllowed'
         this.openVote('guess', id, now)
         return null
+      // Take back your own guess: only while it's queued, or open with no votes cast yet.
+      case 'retract': {
+        const v = s.vote
+        if (v?.kind === 'guess' && v.subject === id) {
+          if (Object.keys(v.ballots).length) return 'notAllowed'
+          s.vote = null
+          this.startQueued(now)
+        } else {
+          const i = s.queue.findIndex(q => q.kind === 'guess' && q.subject === id)
+          if (i < 0) return 'notAllowed'
+          s.queue.splice(i, 1)
+        }
+        s.notice = { id: ++s.seq, kind: 'retract', by: id }
+        return null
+      }
       case 'giveUp':
         if (s.phase !== 'play' || !s.cards[id] || this.done(id)) return 'notAllowed'
         s.gaveUp.push(id)
@@ -323,7 +353,7 @@ export class Game {
           s.vote = null
           this.startQueued(now)
         }
-        if (s.turn === id) s.turn = this.nextTurn(id)
+        if (s.turn === id) this.setTurn(this.nextTurn(id))
         if (this.active.every(p => this.done(p.id))) this.finish()
         return null
       case 'veto':
@@ -362,6 +392,12 @@ export class Game {
         if (s.hostId !== id || s.phase === 'play') return 'notAllowed'
         s.history = []
         s.notice = { id: ++s.seq, kind: 'reset', by: id }
+        return null
+      // Doesn't touch points, so it can change mid-round.
+      case 'passOnMiss':
+        if (s.hostId !== id || typeof m.on !== 'boolean' || !Number.isInteger(m.limit) || m.limit < 1 || m.limit > MISS_LIMIT_MAX) return 'notAllowed'
+        s.passOnMiss = m.on
+        s.missLimit = m.limit
         return null
       case 'leave':
         this.remove(id, now)
@@ -429,8 +465,14 @@ export class Game {
     s.dealt = ids.length
     s.gaveUp = []
     s.phase = 'play'
-    s.turn = ids[Math.floor(Math.random() * ids.length)]
+    this.setTurn(ids[Math.floor(Math.random() * ids.length)])
     s.lastActivity = now
+  }
+
+  /** Every turn change goes through here, so the miss count always belongs to the current holder. */
+  private setTurn(id: string | null) {
+    if (id !== this.s.turn) this.s.turnMisses = 0
+    this.s.turn = id
   }
 
   /** Still playing this round: seated, dealt a card, hasn't guessed right or given up. */
@@ -485,6 +527,7 @@ export class Game {
     this.s.result = { id: v.id, kind: v.kind, subject: v.subject, outcome, yes, no }
     this.s.vote = null
     if (outcome === 'yes') this.apply(v)
+    else if (v.kind === 'guess' && this.s.passOnMiss && this.s.turn === v.subject && ++this.s.turnMisses >= this.s.missLimit) this.setTurn(this.nextTurn(v.subject))
     this.startQueued(now)
   }
 
@@ -492,7 +535,7 @@ export class Game {
     const s = this.s
     if (v.kind === 'guess') {
       s.winners.push(v.subject)
-      if (s.turn === v.subject) s.turn = this.nextTurn(v.subject)
+      if (s.turn === v.subject) this.setTurn(this.nextTurn(v.subject))
       if (this.active.every(p => this.done(p.id))) this.finish()
     } else {
       s.cards[v.subject] = { char: null, by: this.repicker(v.subject, s.cards[v.subject].by) }
@@ -536,7 +579,7 @@ export class Game {
       s.vote = null
       this.startQueued(now)
     }
-    if (s.turn === id) s.turn = this.nextTurn(null)
+    if (s.turn === id) this.setTurn(this.nextTurn(null))
     this.fixHost(now)
     if (s.phase === 'pick') {
       if (this.active.length < MIN_PLAYERS) {
@@ -578,6 +621,8 @@ export class Game {
       history: s.history,
       scoring: s.scoring,
       notice: s.notice,
+      passOnMiss: s.passOnMiss,
+      missLimit: s.missLimit,
       turn: s.turn,
       vote: v && {
         id: v.id, kind: v.kind, subject: v.subject, voters: voters.length,
@@ -588,6 +633,7 @@ export class Game {
       result: s.result,
       myPick: s.picks[me] ?? null,
       // No re-pick owed to someone who has already given up.
+      myGuessQueued: s.queue.some(q => q.kind === 'guess' && q.subject === me),
       repickFor: s.phase === 'play' ? Object.keys(s.cards).find(h => s.cards[h].char === null && s.cards[h].by === me && !this.done(h)) ?? null : null,
     }
   }

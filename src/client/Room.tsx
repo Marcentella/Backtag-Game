@@ -1,12 +1,12 @@
 import { type CSSProperties, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { encode } from 'uqr'
-import { MIN_PLAYERS, RESULT_SHOW_MS, RING_MAX, VOTE_TIMEOUT_MS } from '../shared/config'
+import { MIN_PLAYERS, MISS_LIMIT_MAX, RESULT_SHOW_MS, RING_MAX, VOTE_TIMEOUT_MS } from '../shared/config'
 import { type Character, type ClientMsg, PRESETS, type Result, type View } from '../shared/game'
 import { Avatar } from './Avatar'
 import { langStore, type MsgKey, navigate, play, type Profile, t, unlockAudio, useNow, useWakeLock } from './lib'
 import { useRoom } from './useRoom'
 import { burst, Icon, MuteToggle, Sheet, Tag, Thumb } from './ui'
-import { exactMatch, linkPicture, searchAll, uploadPicture } from './characters'
+import { linkPicture, searchAll, uploadPicture } from './characters'
 import { type Source, SOURCES } from '../shared/sources'
 
 type P = View['players'][number]
@@ -151,6 +151,7 @@ function Lobby({ view, send, code, onLeave, notice }: { view: View; send: Send; 
         </ul>
       </section>
       <ScoringChip view={view} send={send} />
+      <TurnRule view={view} send={send} />
       <div className="actions-row">
         {isHost ? (
           <button className="btn btn-primary btn-block" disabled={count < MIN_PLAYERS} onClick={() => send({ t: 'start' })}>
@@ -171,21 +172,37 @@ function Lobby({ view, send, code, onLeave, notice }: { view: View; send: Send; 
 
 // ---------- character picker (pick phase + re-pick after a swap) ----------
 
+/** Results are held back (with a spinner) until every source answers or SETTLE_MS passes, so rows
+ *  don't reorder or swap pictures under a fast tap. Sources slower than that still land after. */
+const SETTLE_MS = 800
 function useSuggestions(q: string) {
   const [items, setItems] = useState<Character[]>([])
+  const [loading, setLoading] = useState(false)
   const lang = langStore.use()
   useEffect(() => {
     const query = q.trim()
-    if (query.length < 2) return setItems([])
+    setItems([])
+    setLoading(query.length >= 2)
+    if (query.length < 2) return
     const ac = new AbortController()
-    // Every source answers on its own; the list fills in as they arrive.
-    const timer = setTimeout(() => searchAll(query, lang, ac.signal, setItems), 220)
+    let latest: Character[] = []
+    let shown = false
+    const show = () => {
+      if (ac.signal.aborted) return
+      shown = true
+      setItems(latest)
+      setLoading(false)
+    }
+    const timers = [
+      setTimeout(() => void searchAll(query, lang, ac.signal, r => ((latest = r), shown && setItems(r))).then(show), 220),
+      setTimeout(show, 220 + SETTLE_MS),
+    ]
     return () => {
-      clearTimeout(timer)
+      timers.forEach(clearTimeout)
       ac.abort()
     }
   }, [q, lang])
-  return items
+  return { items, loading }
 }
 
 /** Each API's attribution, for the sources actually shown. */
@@ -286,12 +303,10 @@ function CharacterPicker({ code, initial, submitLabel, onPick }: { code: string;
   const [picked, setPicked] = useState(!!initial) // a suggestion is chosen: stop searching until they type
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
-  const items = useSuggestions(picked ? '' : q)
+  const { items, loading } = useSuggestions(picked ? '' : q)
   const listId = useId()
   const value: Character | null = draft && draft.name.trim() ? draft : null
   const showList = open && items.length > 0
-  const [busy, setBusy] = useState(false)
-  const lang = langStore.use()
 
   const choose = (c: Character) => {
     setDraft(c)
@@ -304,19 +319,13 @@ function CharacterPicker({ code, initial, submitLabel, onPick }: { code: string;
   return (
     <form
       className="picker"
-      onSubmit={async e => {
+      onSubmit={e => {
         e.preventDefault()
-        if (!value || busy) return
-        // The description only helps choose in the list; tags show the name and picture, so it isn't sent.
-        const send = ({ desc: _, ...c }: Character) => onPick({ ...c, name: c.name.trim() })
-        // Typed without picking a suggestion (and no picture of their own): use an exact-name match if one exists.
-        if (!value.url && !value.img) {
-          setBusy(true)
-          const hit = await exactMatch(value.name.trim(), lang).catch(() => null)
-          setBusy(false)
-          if (hit) return send(hit)
-        }
-        send(value)
+        if (!value) return
+        // Sent exactly as shown: a typed name stays typed, never swapped for a suggestion.
+        // The description only helps choose in the list, so it isn't sent.
+        const { desc: _, ...char } = value
+        onPick({ ...char, name: char.name.trim() })
       }}
     >
       <div className="combo">
@@ -350,6 +359,12 @@ function CharacterPicker({ code, initial, submitLabel, onPick }: { code: string;
             else if (e.key === 'Escape') setOpen(false)
           }}
         />
+        {open && loading && (
+          <div className="combo-list combo-loading" role="status">
+            <span className="spinner" aria-hidden="true" />
+            {t('searching')}
+          </div>
+        )}
         {showList && (
           <ul className="combo-list" id={listId} role="listbox">
             {items.map((c, i) => (
@@ -381,7 +396,7 @@ function CharacterPicker({ code, initial, submitLabel, onPick }: { code: string;
           <PictureControls code={code} value={draft} onChange={setDraft} />
         </div>
       )}
-      <button className="btn btn-primary btn-block" disabled={!value || busy}>{submitLabel}</button>
+      <button className="btn btn-primary btn-block" disabled={!value}>{submitLabel}</button>
     </form>
   )
 }
@@ -587,9 +602,16 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
                 {t('youGaveUp')}
               </p>
             ) : (
-              <button className="btn btn-primary btn-guess" disabled={voteOnMe} onClick={() => send({ t: 'guess' })}>
-                {voteOnMe ? t('guessPending') : t('guess')}
-              </button>
+              // Taking a guess back is allowed while it's queued, or open with nobody having voted yet.
+              (voteOnMe && view.vote!.cast === 0) || view.myGuessQueued ? (
+                <button className="btn btn-secondary btn-guess" onClick={() => send({ t: 'retract' })}>
+                  {t('takeBack')}
+                </button>
+              ) : (
+                <button className="btn btn-primary btn-guess" disabled={voteOnMe} onClick={() => send({ t: 'guess' })}>
+                  {voteOnMe ? t('guessPending') : t('guess')}
+                </button>
+              )
             )}
           </div>
           {!won && !gaveUp && (
@@ -617,6 +639,7 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
         <h2 className="sheet-title">{t('scores')}</h2>
         <ScoreTable view={view} />
         <ScoringChip view={view} send={send} />
+        <TurnRule view={view} send={send} />
       </Sheet>
     </main>
   )
@@ -892,6 +915,43 @@ function ScoringChip({ view, send }: { view: View; send: Send }) {
   )
 }
 
+/** Whether wrong guesses pass the turn, and after how many. Everyone sees it; the host can change it any time. */
+function TurnRule({ view, send }: { view: View; send: Send }) {
+  const host = view.hostId === view.me
+  const set = (on: boolean, limit: number) => send({ t: 'passOnMiss', on, limit })
+  return (
+    <div className="scoring-chip turn-rule" data-static={!host || undefined}>
+      <label className="turn-rule-row">
+        <Icon name="next" size={20} />
+        <span className="scoring-text">
+          <span className="scoring-name">{t('passOnMiss')}</span>
+          <span className="scoring-desc">{t('passOnMissDesc', { count: view.missLimit })}</span>
+        </span>
+        <input type="checkbox" checked={view.passOnMiss} disabled={!host} onChange={e => set(e.target.checked, view.missLimit)} />
+      </label>
+      <label className="turn-rule-row turn-misses">
+        {t('missLimit')}
+        {/* Uncontrolled so the field can be cleared mid-edit; remounts when the room's value changes. */}
+        <input
+          key={view.missLimit}
+          className="input"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={MISS_LIMIT_MAX}
+          defaultValue={view.missLimit}
+          disabled={!host || !view.passOnMiss}
+          onChange={e => {
+            const n = e.target.valueAsNumber
+            if (Number.isInteger(n) && n >= 1 && n <= MISS_LIMIT_MAX && n !== view.missLimit) set(view.passOnMiss, n)
+          }}
+          onBlur={e => (e.target.value = String(view.missLimit))}
+        />
+      </label>
+    </div>
+  )
+}
+
 /** Host only, two taps: clear the score log for a fresh match without leaving the room. */
 function ResetScores({ view, send }: { view: View; send: Send }) {
   const [armed, setArmed] = useState(false)
@@ -940,7 +1000,9 @@ function useNoticeToast(view: View | null) {
     <div className="toast" role="status" key={shown.id}>
       {shown.kind === 'scoring'
         ? t('noticeScoring', { name: who, preset: t(`preset_${shown.preset}` as MsgKey) })
-        : t('noticeReset', { name: who })}
+        : shown.kind === 'retract'
+          ? t('noticeRetract', { name: who })
+          : t('noticeReset', { name: who })}
     </div>
   )
 }
@@ -977,6 +1039,7 @@ function Reveal({ view, send, onLeave }: { view: View; send: Send; onLeave: () =
         <h2 className="panel-title">{t('scores')}</h2>
         <ScoreTable view={view} />
         <ScoringChip view={view} send={send} />
+        <TurnRule view={view} send={send} />
         <ResetScores view={view} send={send} />
       </section>
       <div className="actions-row">

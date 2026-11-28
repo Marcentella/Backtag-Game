@@ -178,6 +178,37 @@ describe('game flow', () => {
     expect(g.handle(host, { t: 'turn', player: current }, 0)).toBe('notAllowed')
   })
 
+  it('a wrong guess by whoever holds the turn passes it, unless the host turns that off', () => {
+    const { g, ids } = dealt(3)
+    const host = g.s.hostId!
+    const miss = (who: string) => {
+      g.handle(who, { t: 'guess' }, 0)
+      for (const v of ids) if (v !== who) g.handle(v, { t: 'ballot', vote: g.s.vote!.id, choice: 'no' }, 0)
+    }
+    g.s.turn = ids[1]
+    miss(ids[2]) // not their turn: nothing moves
+    expect(g.s.turn).toBe(ids[1])
+    miss(ids[1])
+    expect(g.s.turn).toBe(ids[2])
+    // Two guesses per turn: the first miss keeps it, the second passes it.
+    expect(g.handle(ids[1], { t: 'passOnMiss', on: true, limit: 2 }, 0)).toBe('notAllowed')
+    expect(g.handle(host, { t: 'passOnMiss', on: true, limit: 0 }, 0)).toBe('notAllowed')
+    expect(g.handle(host, { t: 'passOnMiss', on: true, limit: 2 }, 0)).toBeNull()
+    miss(ids[2])
+    expect(g.s.turn).toBe(ids[2])
+    miss(ids[2])
+    expect(g.s.turn).toBe(ids[0])
+    // The count starts over on a new turn, even one handed over by a pass.
+    miss(ids[0])
+    g.handle(ids[0], { t: 'next' }, 0)
+    miss(g.s.turn!)
+    expect(g.s.turnMisses).toBe(1)
+    expect(g.handle(host, { t: 'passOnMiss', on: false, limit: 2 }, 0)).toBeNull()
+    const holder = g.s.turn
+    miss(holder!)
+    expect(g.s.turn).toBe(holder)
+  })
+
   it('host keeps the role through a short drop, then it moves; leaving moves it at once', () => {
     const { g, ids } = room(3)
     expect(g.s.hostId).toBe(ids[0])
@@ -285,6 +316,10 @@ describe('game flow', () => {
     const table = (preset: 'simple' | 'podium' | 'race', dealt: number) => Array.from({ length: dealt }, (_, place) => pointsFor(place, dealt, preset))
     expect(table('simple', 6)).toEqual([2, 1, 1, 1, 1, 1])
     expect(table('podium', 6)).toEqual([5, 4, 3, 1, 1, 1])
+    // Small games: the last place is never on the podium.
+    expect(table('podium', 2)).toEqual([5, 1])
+    expect(table('podium', 3)).toEqual([5, 4, 1])
+    expect(table('podium', 4)).toEqual([5, 4, 3, 1])
     expect(table('race', 6)).toEqual([6, 5, 4, 3, 2, 1])
     for (const preset of PRESETS) expect(pointsFor(-1, 6, preset)).toBe(0)
   })
@@ -308,6 +343,27 @@ describe('game flow', () => {
     expect(g.handle(host, { t: 'resetScores' }, 0)).toBeNull()
     expect(g.s.history).toEqual([])
     expect(g.viewFor(other, 0).notice).toMatchObject({ kind: 'reset', by: host })
+  })
+
+  it('a guess can be taken back before anyone votes, or while queued; not after a vote', () => {
+    const { g, ids } = dealt(4)
+    g.handle(ids[0], { t: 'guess' }, 0)
+    g.handle(ids[1], { t: 'guess' }, 0) // queued behind ids[0]
+    expect(g.viewFor(ids[1], 0).myGuessQueued).toBe(true)
+    expect(g.handle(ids[1], { t: 'retract' }, 0)).toBeNull()
+    expect(g.s.queue).toEqual([])
+    expect(g.viewFor(ids[2], 0).notice).toMatchObject({ kind: 'retract', by: ids[1] })
+    // Open with no votes: retract closes it without a result.
+    expect(g.handle(ids[0], { t: 'retract' }, 0)).toBeNull()
+    expect(g.s.vote).toBeNull()
+    expect(g.s.result).toBeNull()
+    // Once someone has voted, it's too late.
+    g.handle(ids[0], { t: 'guess' }, 0)
+    g.handle(ids[1], { t: 'ballot', vote: g.s.vote!.id, choice: 'no' }, 0)
+    expect(g.handle(ids[0], { t: 'retract' }, 0)).toBe('notAllowed')
+    expect(g.s.vote).not.toBeNull()
+    // Nothing to take back.
+    expect(g.handle(ids[2], { t: 'retract' }, 0)).toBe('notAllowed')
   })
 
   it('round ends when everyone has guessed right', () => {

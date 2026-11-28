@@ -202,7 +202,7 @@
   "preset_podium": "Podio",
   "preset_race": "Carrera",
   "presetDesc_simple": "Primer acierto: 2 puntos. Cualquier otro acierto: 1. Rendirse: 0.",
-  "presetDesc_podium": "1.º: 5, 2.º: 4, 3.º: 3, cualquier acierto después: 1. Rendirse: 0.",
+  "presetDesc_podium": "5, 4 y 3 para el podio, 1 para cualquier otro acierto. El último puesto nunca entra al podio. Rendirse: 0.",
   "presetDesc_race": "Cuanto antes aciertes, más puntos: con 6 jugadores, el 1.º gana 6, luego 5, 4… hasta 1. Rendirse: 0.",
   "changeScoring": "Cambiar",
   "chooseScoring": "¿Cómo se reparten los puntos?",
@@ -210,5 +210,14 @@
   "noticeScoring": "{name} cambió la puntuación a {preset}.",
   "noticeReset": "{name} reinició los puntos.",
   "resetScores": "Reiniciar puntos",
-  "resetScoresConfirm": "Toca otra vez para reiniciar"
+  "resetScoresConfirm": "Toca otra vez para reiniciar",
+  "takeBack": "Retirar mi intento",
+  "noticeRetract": "{name} retiró su intento.",
+  "searching": "Buscando…",
+  "passOnMiss": "Fallar pasa el turno",
+  "passOnMissDesc": {
+    "one": "Si quien tiene el turno falla, sigue el siguiente jugador.",
+    "other": "Si quien tiene el turno falla {count} veces, sigue el siguiente jugador."
+  },
+  "missLimit": "Fallos por turno"
 }

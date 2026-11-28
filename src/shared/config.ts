@@ -32,3 +32,5 @@ export const UPLOAD_MAX_BYTES = 400_000
 export const LINK_MAX_BYTES = 1_500_000
 /** The host keeps the role this long while offline (phone locked, page reloading) before it moves to someone else. */
 export const HOST_GRACE_MS = 45_000
+/** Highest "wrong guesses per turn" the host can set. */
+export const MISS_LIMIT_MAX = 9

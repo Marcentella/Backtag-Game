@@ -98,24 +98,17 @@ export function mergeResults(q: string, wiki: Suggestion[], extra: Suggestion[],
     .map(({ c: { person: _, ...c } }) => c)
 }
 
-/** Progressive: `onUpdate` fires each time a source answers, so fast sources show first. */
+/** `onUpdate` fires each time a source answers; the promise settles once every source has. */
 export function searchAll(q: string, lang: string, signal: AbortSignal, onUpdate: (items: Character[]) => void) {
   let wiki = { top: [] as Character[], rest: [] as Character[] }
   const extra: Record<string, Character[]> = {}
   // Comic Vine and IGDB (via our server) before AniList: comics and games art first, anime after.
   const update = () => !signal.aborted && onUpdate(mergeResults(q, wiki.top, [...(extra.server ?? []), ...(extra.anilist ?? [])], wiki.rest))
-  searchWiki(q, lang, 6, signal).then(r => ((wiki = r), update()), () => {})
-  searchAniList(q, signal).then(r => ((extra.anilist = r), update()), () => {})
-  searchServer(q, lang, signal).then(r => ((extra.server = r), update()), () => {})
-}
-
-/** One-shot, for a name typed without picking a suggestion: the best exact-name match, if any. */
-export async function exactMatch(name: string, lang: string, ms = 1500): Promise<Character | null> {
-  const [w, a, s] = await Promise.allSettled([searchWiki(name, lang, 4, undefined, ms), searchAniList(name, undefined, ms), searchServer(name, lang, undefined, ms)])
-  const val = <T,>(r: PromiseSettledResult<T[]>) => (r.status === 'fulfilled' ? r.value : [])
-  const wiki = w.status === 'fulfilled' ? w.value : { top: [], rest: [] }
-  const best = mergeResults(name, wiki.top, [...val(s), ...val(a)], wiki.rest, 1)[0]
-  return best && key(best.name) === key(name) ? best : null
+  return Promise.allSettled([
+    searchWiki(q, lang, 6, signal).then(r => ((wiki = r), update())),
+    searchAniList(q, signal).then(r => ((extra.anilist = r), update())),
+    searchServer(q, lang, signal).then(r => ((extra.server = r), update())),
+  ])
 }
 
 // ---------- pictures players add (they last for the round) ----------

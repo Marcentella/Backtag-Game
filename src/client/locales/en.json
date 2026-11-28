@@ -205,7 +205,7 @@
   "preset_podium": "Podium",
   "preset_race": "Race",
   "presetDesc_simple": "First right guess: 2 points. Any other right guess: 1. Giving up: 0.",
-  "presetDesc_podium": "1st: 5, 2nd: 4, 3rd: 3, any later right guess: 1. Giving up: 0.",
+  "presetDesc_podium": "5, 4 and 3 for the podium, 1 for any other right guess. Last place never makes the podium. Giving up: 0.",
   "presetDesc_race": "The sooner you guess, the more you score: with 6 players, 1st gets 6, then 5, 4… down to 1. Giving up: 0.",
   "changeScoring": "Change",
   "chooseScoring": "How should points work?",
@@ -213,5 +213,14 @@
   "noticeScoring": "{name} changed scoring to {preset}.",
   "noticeReset": "{name} reset the scores.",
   "resetScores": "Reset scores",
-  "resetScoresConfirm": "Tap again to reset"
+  "resetScoresConfirm": "Tap again to reset",
+  "takeBack": "Take back my guess",
+  "noticeRetract": "{name} took back their guess.",
+  "searching": "Searching…",
+  "passOnMiss": "Wrong guess passes the turn",
+  "passOnMissDesc": {
+    "one": "If whoever’s turn it is guesses wrong, the next player goes.",
+    "other": "If whoever’s turn it is guesses wrong {count} times, the next player goes."
+  },
+  "missLimit": "Wrong guesses per turn"
 }
