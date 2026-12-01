@@ -48,7 +48,7 @@ export async function searchAniList(q: string, outer?: AbortSignal, ms = 4000): 
 
 let serverOff = false // the server said no keyed providers are configured: stop asking this session
 
-export async function searchServer(q: string, lang: string, outer?: AbortSignal, ms = 4000): Promise<Character[]> {
+export async function searchServer(q: string, lang: string, outer?: AbortSignal, ms = 5000): Promise<Character[]> {
   if (serverOff) return []
   const d = deadline(ms, outer)
   try {
@@ -102,8 +102,14 @@ export function mergeResults(q: string, wiki: Suggestion[], extra: Suggestion[],
 export function searchAll(q: string, lang: string, signal: AbortSignal, onUpdate: (items: Character[]) => void) {
   let wiki = { top: [] as Character[], rest: [] as Character[] }
   const extra: Record<string, Character[]> = {}
-  // Comic Vine and IGDB (via our server) before AniList: comics and games art first, anime after.
-  const update = () => !signal.aborted && onUpdate(mergeResults(q, wiki.top, [...(extra.server ?? []), ...(extra.anilist ?? [])], wiki.rest))
+  // Fandom only answers when the query names a show ("penny tawog"), so its hits lead: Wikipedia's matches for
+  // the whole phrase are guesses. Then Comic Vine and IGDB (via our server) before AniList: comics and games art first, anime after.
+  const update = () => {
+    if (signal.aborted) return
+    const server = extra.server ?? []
+    const fandom = server.filter(c => c.src === 'fandom')
+    onUpdate(mergeResults(q, [...fandom, ...wiki.top], [...server.filter(c => c.src !== 'fandom'), ...(extra.anilist ?? [])], wiki.rest))
+  }
   return Promise.allSettled([
     searchWiki(q, lang, 6, signal).then(r => ((wiki = r), update())),
     searchAniList(q, signal).then(r => ((extra.anilist = r), update())),

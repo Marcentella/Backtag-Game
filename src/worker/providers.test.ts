@@ -2,13 +2,51 @@
 // providers need keys, so they're checked against the real services once keys are added.
 import { describe, expect, it } from 'vitest'
 import { cleanChar } from '../shared/game'
-import { enabledProviders, parseComicVine, parseIgdb } from './providers'
+import { enabledProviders, parseComicVine, parseFandom, parseIgdb, pickWiki } from './providers'
 
 describe('providers', () => {
-  it('are off until their keys are set', () => {
-    expect(enabledProviders({})).toEqual([])
-    expect(enabledProviders({ IGDB_CLIENT_ID: 'x' })).toEqual([])
-    expect(enabledProviders({ COMICVINE_KEY: 'k', IGDB_CLIENT_ID: 'a', IGDB_CLIENT_SECRET: 'b' })).toEqual(['comicvine', 'igdb'])
+  it('keyed ones are off until their keys are set; Fandom needs none', () => {
+    expect(enabledProviders({})).toEqual(['fandom'])
+    expect(enabledProviders({ IGDB_CLIENT_ID: 'x' })).toEqual(['fandom'])
+    expect(enabledProviders({ COMICVINE_KEY: 'k', IGDB_CLIENT_ID: 'a', IGDB_CLIENT_SECRET: 'b' })).toEqual(['fandom', 'comicvine', 'igdb'])
+  })
+
+  it("find the show's Fandom wiki from its name, a word of it, or its initials", () => {
+    const gumball = { name: 'The Amazing World of Gumball Wiki', url: 'https://theamazingworldofgumball.fandom.com/', pageCount: 2000 }
+    const fanon = { name: 'TAWOG Fanon Wiki', url: 'https://tawogfanon.fandom.com/', pageCount: 400 }
+    const tiny = { name: 'Tawog-gumballxcarrie Wiki', url: 'https://tawoggumballxcarrie.fandom.com/', pageCount: 10 }
+    expect(pickWiki(['tawog'], [tiny, fanon, gumball])).toBe(gumball)
+    expect(pickWiki(['gumball'], [gumball])).toBe(gumball)
+    expect(pickWiki(['simpson'], [{ name: 'Simpsons Wiki', url: 'https://simpsons.fandom.com/', pageCount: 20000 }])).toBeTruthy()
+    // "bad" on its own finds Wookieepedia; "white breaking bad" finds Breaking Bad but "white" isn't part of it.
+    expect(pickWiki(['bad'], [{ name: 'Wookieepedia', url: 'https://starwars.fandom.com/', pageCount: 200000 }])).toBeUndefined()
+    const bb = { name: 'Breaking Bad Wiki', url: 'https://breakingbad.fandom.com/', pageCount: 2000 }
+    expect(pickWiki(['white', 'breaking', 'bad'], [bb])).toBeUndefined()
+    expect(pickWiki(['breaking', 'bad'], [bb])).toBe(bb)
+  })
+
+  it('keep Fandom pages that are characters, not episodes or subpages', () => {
+    const wiki = { name: 'Wiki Bob Esponja', url: 'https://spongebob.fandom.com/es/' }
+    const cats = (...c: string[]) => c.map(title => ({ title }))
+    const img = { source: 'https://static.wikia.nocookie.net/spongebob/images/5/5f/Patrick.png/revision/latest/scale-to-width-down/250' }
+    const out = parseFandom(
+      {
+        query: {
+          pages: [
+            { title: 'Patricio el caballo', index: 1, thumbnail: img, categories: cats('Categoría:Episodios') },
+            { title: 'Patricio Estrella/apariciones', index: 2, thumbnail: img, categories: cats('Categoría:Listas de apariciones de personajes') },
+            { title: 'Patricio Estrella (Kamp Koral)', index: 3, thumbnail: img, categories: cats('Categoría:Personajes') },
+            { title: 'Patricio Estrella', index: 4, thumbnail: img, categories: cats('Categoría:Personajes') },
+            { title: 'Patricio sin foto', index: 5, categories: cats('Categoría:Personajes') },
+          ],
+        },
+      },
+      wiki,
+      'patricio',
+    )
+    expect(out.map(c => c.name)).toEqual(['Patricio Estrella', 'Patricio Estrella (Kamp Koral)'])
+    expect(out[0]).toMatchObject({ desc: 'Bob Esponja', url: 'https://spongebob.fandom.com/es/wiki/Patricio_Estrella', src: 'fandom' })
+    expect(cleanChar(out[0])).toEqual(out[0]) // its picture and link pass the server's checks
   })
 
   it('parse IGDB characters', () => {

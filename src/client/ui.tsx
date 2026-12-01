@@ -73,7 +73,7 @@ export function MuteToggle() {
 
 // ---------- the name tag sticker ----------
 
-/** A Wikimedia hotlink. Fails quietly to text-only: the game never depends on images. */
+/** A hotlinked picture (Wikimedia, Fandom…). Fails quietly to text-only: the game never depends on images. */
 export function Thumb({ src, size }: { src?: string; size: number }) {
   // 0 = sharp size, 1 = Wikipedia's original 60px thumbnail, 2 = give up and show text only.
   const [attempt, setAttempt] = useState(0)
@@ -88,7 +88,7 @@ export function Thumb({ src, size }: { src?: string; size: number }) {
       alt=""
       loading="lazy"
       decoding="async"
-      referrerPolicy="no-referrer"
+      referrerPolicy="strict-origin" // just our domain, never the room path; Fandom refuses images with no referrer at all
       onError={() => setAttempt(a => a + 1)}
     />
   )

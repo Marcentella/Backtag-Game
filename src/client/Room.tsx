@@ -158,15 +158,23 @@ function Lobby({ view, send, code, onLeave, notice }: { view: View; send: Send; 
   const isHost = view.hostId === view.me
   const host = view.players.find(p => p.id === view.hostId)
   const count = view.players.filter(p => !p.spectator).length
+  const [managing, setManaging] = useState<string | null>(null)
   return (
     <div className="lobby">
+      <PlayerSheet id={managing} view={view} send={send} onClose={() => setManaging(null)} />
       <Invite code={code} />
       <section className="panel">
         <h2 className="panel-title">{t('playersCount', { count })}</h2>
         <ul className="roster">
           {view.players.map(p => (
             <li key={p.id} className="roster-item" data-offline={!p.connected || undefined}>
-              <Avatar a={p.avatar} size={56} />
+              {isHost && p.id !== view.me ? (
+                <button className="avatar-btn" onClick={() => setManaging(p.id)} aria-label={t('managePlayer', { name: p.name })}>
+                  <Avatar a={p.avatar} size={56} />
+                </button>
+              ) : (
+                <Avatar a={p.avatar} size={56} />
+              )}
               <span className="roster-name" dir="auto">{p.name}</span>
               {p.id === view.hostId && <span className="pill">{t('host')}</span>}
               {p.id === view.me && <span className="pill pill-quiet">{t('you')}</span>}
@@ -177,6 +185,7 @@ function Lobby({ view, send, code, onLeave, notice }: { view: View; send: Send; 
             </li>
           ))}
         </ul>
+        {isHost && view.players.length > 1 && <p className="hint roster-hint">{t('hostTapHint')}</p>}
       </section>
       <ScoringChip view={view} send={send} />
       <TurnRule view={view} send={send} />
@@ -460,8 +469,11 @@ function PickPhase({ view, send, onLeave }: { view: View; send: Send; onLeave: (
   const active = view.players.filter(p => !p.spectator)
   const waiting = active.filter(p => !p.locked).length
   const locked = view.myPick && !editing
+  const [managing, setManaging] = useState<string | null>(null)
+  const isHost = view.hostId === view.me
   return (
     <div className="pick">
+      <PlayerSheet id={managing} view={view} send={send} onClose={() => setManaging(null)} />
       <h1 className="screen-title">{t('pickTitle')}</h1>
       <p className="screen-sub">{t('pickSub')}</p>
       {locked ? (
@@ -488,7 +500,13 @@ function PickPhase({ view, send, onLeave }: { view: View; send: Send; onLeave: (
           {active.map(p => (
             <li key={p.id} className="lock-item" data-locked={p.locked || undefined} data-offline={!p.connected || undefined}>
               <span className="lock-avatar">
-                <Avatar a={p.avatar} size={44} label={p.name} />
+                {isHost && p.id !== view.me ? (
+                  <button className="avatar-btn" onClick={() => setManaging(p.id)} aria-label={t('managePlayer', { name: p.name })}>
+                    <Avatar a={p.avatar} size={44} />
+                  </button>
+                ) : (
+                  <Avatar a={p.avatar} size={44} label={p.name} />
+                )}
                 <span className="lock-mark" aria-label={p.locked ? t('lockedFor', { name: p.name }) : t('pickingFor', { name: p.name })}>
                   {p.locked ? <Icon name="check" size={14} /> : null}
                 </span>
@@ -952,6 +970,51 @@ function SeatSheet({ id, view, send, onClose }: { id: string | null; view: View;
               {mine ? t('takeTurn') : t('giveTurn', { name: p.name })}
             </button>
           )}
+          <HostActions p={p} view={view} send={send} onDone={onClose} />
+        </div>
+      )}
+    </Sheet>
+  )
+}
+
+/** Host only, for anyone else: hand over the host role, or remove them (asked twice, in place). */
+function HostActions({ p, view, send, onDone }: { p: P; view: View; send: Send; onDone: () => void }) {
+  const [confirming, setConfirming] = useState(false)
+  if (view.hostId !== view.me || p.id === view.me) return null
+  if (confirming) {
+    return (
+      <div className="host-actions" role="group" aria-label={t('removeConfirmTitle', { name: p.name })}>
+        <p className="host-actions-q" dir="auto">{t('removeConfirmTitle', { name: p.name })}</p>
+        <p className="hint">{t('removeConfirmBody')}</p>
+        <button className="btn btn-primary btn-block" onClick={() => (send({ t: 'kick', player: p.id }), onDone())}>{t('removeConfirmAction')}</button>
+        <button className="btn btn-ghost" onClick={() => setConfirming(false)}>{t('cancel')}</button>
+      </div>
+    )
+  }
+  return (
+    <div className="host-actions">
+      {p.connected && (
+        <button className="btn btn-secondary btn-block" onClick={() => (send({ t: 'makeHost', player: p.id }), onDone())}>
+          {t('makeHost')}
+        </button>
+      )}
+      <button className="btn btn-ghost btn-small host-remove" onClick={() => setConfirming(true)}>{t('removePlayer')}</button>
+    </div>
+  )
+}
+
+/** Lobby and pick screen: tap someone (as the host) for the same tools as at the table. */
+function PlayerSheet({ id, view, send, onClose }: { id: string | null; view: View; send: Send; onClose: () => void }) {
+  const p = id ? view.players.find(x => x.id === id) : null
+  return (
+    <Sheet open={!!p} onClose={onClose} label={p?.name ?? ''}>
+      {p && (
+        <div className="seat-sheet">
+          <div className="seat-sheet-head">
+            <Avatar a={p.avatar} size={64} />
+            <h2 className="sheet-title" dir="auto">{p.name}</h2>
+          </div>
+          <HostActions p={p} view={view} send={send} onDone={onClose} />
         </div>
       )}
     </Sheet>
@@ -1167,7 +1230,11 @@ function useNoticeToast(view: View | null) {
         ? t('noticeScoring', { name: who, preset: t(`preset_${shown.preset}` as MsgKey) })
         : shown.kind === 'retract'
           ? t('noticeRetract', { name: who })
-          : t('noticeReset', { name: who })}
+          : shown.kind === 'host'
+            ? shown.to === view.me
+              ? t('noticeHostYou', { name: who })
+              : t('noticeHost', { name: who, to: view.players.find(p => p.id === shown.to)?.name ?? '?' })
+            : t('noticeReset', { name: who })}
     </div>
   )
 }

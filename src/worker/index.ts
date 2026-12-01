@@ -230,11 +230,12 @@ export class Room extends DurableObject<Env> {
   private async commit() {
     const g = this.game!
     const now = Date.now()
+    const kicked = new Set(g.takeKicked())
     for (const ws of this.ctx.getWebSockets()) {
       const id = (ws.deserializeAttachment() as { id: string } | null)?.id
       if (!id) continue
       if (!g.s.players.some(p => p.id === id)) {
-        this.reject(ws, 'gone') // left or removed
+        this.reject(ws, kicked.has(id) ? 'kicked' : 'gone') // removed by the host, or left
         continue
       }
       try {
@@ -261,7 +262,7 @@ function limited(key: string, perMin: number) {
   return false
 }
 
-const SEARCH_CACHE_V = 2
+const SEARCH_CACHE_V = 3
 
 // The DOM lib in tsconfig hides the Workers-only `caches.default`.
 const edgeCache = () => (caches as unknown as { default: Cache }).default

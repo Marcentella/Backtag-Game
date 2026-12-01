@@ -5,6 +5,7 @@ export const SOURCES = {
   anilist: { label: 'AniList', img: ['s4.anilist.co'], link: /^https:\/\/anilist\.co\/character\/\d+[^\s"'<>]*$/ },
   comicvine: { label: 'Comic Vine', img: ['comicvine.gamespot.com'], link: /^https:\/\/comicvine\.gamespot\.com\/[^\s"'<>]+$/ },
   igdb: { label: 'IGDB', img: ['images.igdb.com'], link: /^https:\/\/www\.igdb\.com\/[^\s"'<>]+$/ },
+  fandom: { label: 'Fandom', img: ['static.wikia.nocookie.net'], link: /^https:\/\/[a-z0-9-]+\.fandom\.com\/(?:[a-z-]{2,7}\/)?wiki\/[^\s"'<>]+$/ },
 } as const
 export type Source = keyof typeof SOURCES
 

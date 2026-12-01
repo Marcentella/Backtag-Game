@@ -359,6 +359,25 @@ describe('game flow', () => {
     expect(g.s.queue).toEqual([{ kind: 'guess', subject: ids[2] }])
   })
 
+    it('the host can hand over the role to someone online, and remove anyone but themselves', () => {
+    const { g, ids } = room(3)
+    const [host, a, b] = ids
+    expect(g.s.hostId).toBe(host)
+    expect(g.handle(a, { t: 'makeHost', player: b }, 0)).toBe('notAllowed') // only the host
+    expect(g.handle(host, { t: 'makeHost', player: host }, 0)).toBe('notAllowed')
+    g.disconnect(b, 0)
+    expect(g.handle(host, { t: 'makeHost', player: b }, 0)).toBe('notAllowed') // not to someone offline
+    expect(g.handle(host, { t: 'makeHost', player: a }, 0)).toBeNull()
+    expect(g.s.hostId).toBe(a)
+    expect(g.s.notice).toMatchObject({ kind: 'host', by: host, to: a })
+    expect(g.handle(host, { t: 'kick', player: a }, 0)).toBe('notAllowed') // no longer the host
+    expect(g.handle(a, { t: 'kick', player: a }, 0)).toBe('notAllowed')
+    expect(g.handle(a, { t: 'kick', player: host }, 0)).toBeNull() // online players too
+    expect(g.s.players.map(p => p.id)).toEqual([a, b])
+    expect(g.takeKicked()).toEqual([host])
+    expect(g.takeKicked()).toEqual([])
+  })
+
     it('leaving and coming back keeps your id, so your points stay yours', () => {
     const { g, ids } = dealt(2)
     g.handle(ids[0], { t: 'end' }, 0)

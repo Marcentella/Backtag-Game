@@ -60,7 +60,7 @@ export type RoomState = {
 
 export const PRESETS = ['simple', 'podium', 'race'] as const
 export type Preset = (typeof PRESETS)[number]
-export type Notice = { id: number; kind: 'scoring' | 'reset' | 'retract'; by: string; preset?: Preset }
+export type Notice = { id: number; kind: 'scoring' | 'reset' | 'retract' | 'host'; by: string; preset?: Preset; to?: string }
 
 /**
  * Points for finishing `place` (0 = first to guess, -1 = gave up or never guessed) among `dealt` players.
@@ -91,6 +91,7 @@ export type ClientMsg =
   | { t: 'passOnMiss'; on: boolean; limit: number } // host, any time
   | { t: 'turnGuess'; on: boolean } // host, any time
   | { t: 'raise'; on: boolean } // raise or lower your hand
+  | { t: 'makeHost'; player: string } // host hands the role to someone online
   | { t: 'veto'; holder: string }
   | { t: 'ballot'; vote: number; choice: Ballot }
   | { t: 'end' }
@@ -209,6 +210,8 @@ const newId = () => crypto.randomUUID().replace(/-/g, '').slice(0, 10)
 export class Game {
   /** Upload ids whose bytes the host (the Durable Object) should delete; see takeDropped(). */
   private dropped: string[] = []
+  /** Players the host just removed, so their sockets hear why; see takeKicked(). */
+  private kicked: string[] = []
 
   constructor(public s: RoomState) {
     // Rooms saved by an older version lack newer fields.
@@ -229,6 +232,10 @@ export class Game {
 
   takeDropped(): string[] {
     return this.dropped.splice(0)
+  }
+
+  takeKicked(): string[] {
+    return this.kicked.splice(0)
   }
 
   /** Reserve an id for a picture this player is adding. The caller stores the bytes. */
@@ -435,10 +442,20 @@ export class Game {
       case 'leave':
         this.remove(id, now)
         return null
+      // Anyone but yourself, online or not. Like leaving: coming back (with the room code) restores their points.
       case 'kick': {
         const target = this.player(m.player)
-        if (s.hostId !== id || !target || target.connected || target.id === id) return 'notAllowed'
+        if (s.hostId !== id || !target || target.id === id) return 'notAllowed'
         this.remove(target.id, now)
+        this.kicked.push(target.id)
+        return null
+      }
+      case 'makeHost': {
+        const target = this.player(m.player)
+        if (s.hostId !== id || !target || !target.connected || target.id === id) return 'notAllowed'
+        s.hostId = target.id
+        s.hostAwaySince = null
+        s.notice = { id: ++s.seq, kind: 'host', by: id, to: target.id }
         return null
       }
       default:

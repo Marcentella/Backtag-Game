@@ -1,4 +1,4 @@
-// Character suggestions from Wikipedia's title search, in the UI language.
+// Character suggestions from Wikipedia's prefix search, in the UI language.
 // Results are classified by their short description: characters and real people are "top",
 // everything unclear is "rest", and creative works (films, series, games, albums…) are dropped.
 import type { Character } from '../shared/game'
@@ -52,11 +52,23 @@ export function rankPages(pages: WikiPage[], lang: string): (WikiPage & { name: 
 }
 
 const THUMB_PX = 250
-/** The search API only returns 60px thumbnails; ask for a sharper standard size.
- *  <Thumb> falls back to the original 60px if that size doesn't exist. */
-function wikiImg(url?: string) {
-  if (!url) return undefined
-  return (url.startsWith('//') ? `https:${url}` : url).split('?')[0].replace(/\/\d+px-/, `/${THUMB_PX}px-`)
+// pilicense=any: a cartoon or film character's lead picture is non-free (Homer, Shrek, Mario), and the
+// default free-only lookup leaves exactly those blank.
+const pics = (props = 'pageimages|description') => `prop=${props}&piprop=thumbnail&pithumbsize=${THUMB_PX}&pilicense=any`
+
+type ApiPage = { title: string; index?: number; description?: string; thumbnail?: { source: string }; langlinks?: { lang: string; title: string }[] }
+
+type Hop = { from: string; to: string }
+async function api(lang: string, params: string, signal: AbortSignal) {
+  const r = await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&redirects=1&${params}`, { signal })
+  const q = ((await r.json()) as { query?: { pages?: ApiPage[]; normalized?: Hop[]; redirects?: Hop[] } }).query
+  // Where each asked-for title ended up, after case fixes and redirects.
+  const hops = new Map([...(q?.normalized ?? []), ...(q?.redirects ?? [])].map(h => [h.from, h.to]))
+  const land = (t: string) => {
+    for (let i = 0; i < 3 && hops.has(t); i++) t = hops.get(t)!
+    return t
+  }
+  return { pages: q?.pages ?? [], land }
 }
 
 /** `top`: characters and people. `rest`: unclear results, shown after other sources' characters.
@@ -66,15 +78,29 @@ export async function searchWiki(query: string, lang: string, limit: number, sig
   const kill = setTimeout(() => ac.abort(), timeoutMs)
   signal?.addEventListener('abort', () => ac.abort())
   try {
-    // Over-fetch: ranking drops films, games and the like.
-    const r = await fetch(`https://${lang}.wikipedia.org/w/rest.php/v1/search/title?q=${encodeURIComponent(query)}&limit=${Math.min(limit * 2, 20)}`, { signal: ac.signal })
-    const j = (await r.json()) as { pages?: WikiPage[] }
-    const ranked = rankPages(j.pages ?? [], lang).slice(0, limit)
+    // Over-fetch: ranking drops films, games and the like. Prefix search, like typing into Wikipedia's own box.
+    const props = lang === 'en' ? pics() : `${pics('pageimages|description|langlinks')}&lllang=en&lllimit=max`
+    const found = (await api(lang, `generator=prefixsearch&gpssearch=${encodeURIComponent(query)}&gpslimit=${Math.min(limit * 2, 20)}&${props}`, ac.signal)).pages.sort(
+      (a, b) => (a.index ?? 0) - (b.index ?? 0),
+    )
+    const byTitle = new Map(found.map(p => [p.title, p]))
+    const pages: WikiPage[] = found.map(p => ({ key: p.title.replace(/ /g, '_'), title: p.title, description: p.description, thumbnail: p.thumbnail && { url: p.thumbnail.source } }))
+    const ranked = rankPages(pages, lang).slice(0, limit)
+    // Other Wikipedias rarely host non-free pictures: borrow the English article's ("Bob Esponja" → SpongeBob's).
+    const missing = ranked.flatMap(p => (p.thumbnail ? [] : (byTitle.get(p.title)?.langlinks ?? []).map(l => ({ p, en: l.title }))))
+    if (missing.length) {
+      const en = await api('en', `titles=${encodeURIComponent(missing.map(m => m.en).join('|'))}&${pics()}`, ac.signal).catch(() => null)
+      const pic = new Map(en?.pages.map(p => [p.title, p.thumbnail?.source]))
+      for (const m of missing) {
+        const url = en && pic.get(en.land(m.en))
+        if (url) m.p.thumbnail = { url }
+      }
+    }
     const toChar = (p: (typeof ranked)[number]): Suggestion => ({
       ...(p.person ? { person: true } : {}),
       name: p.name,
       desc: p.description ?? undefined,
-      img: wikiImg(p.thumbnail?.url),
+      img: p.thumbnail?.url,
       url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(p.key)}`,
       src: 'wikipedia',
     })

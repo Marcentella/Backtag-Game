@@ -750,6 +750,40 @@ dialog .maker-foot {
   text-align: center;
   animation: arrive 360ms var(--ease-out) both;
 }
+/* The host taps someone for "Make host" / "Remove". */
+.roster-hint {
+  margin: 12px 0 0;
+  text-align: center;
+}
+.avatar-btn {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out);
+}
+.avatar-btn:active {
+  transform: scale(0.94);
+}
+.host-actions {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+.host-actions-q {
+  margin: 0;
+  font-weight: 800;
+  font-size: 17px;
+}
+.host-remove {
+  color: var(--ink-2);
+}
 .roster-item[data-offline] svg {
   opacity: 0.4;
 }

@@ -87,7 +87,7 @@
   "pickTitle": "Elige un personaje",
   "pickSub": "Se lo darás a otra persona, así que elige a alguien sobre quien el grupo pueda responder. Real o ficticio.",
   "characterName": "Personaje",
-  "characterPlaceholder": "Escribe un nombre",
+  "characterPlaceholder": "Un nombre, o nombre + serie",
   "lockIn": "Confirmar",
   "lockedIn": "Confirmado. Puedes cambiarlo hasta que todos estén listos.",
   "changePick": "Cambiar mi elección",
@@ -237,5 +237,16 @@
   "turnGuess": "Adivinar solo en tu turno",
   "turnGuessDesc": "Fuera de tu turno, «¡Ya lo sé!» levanta la mano y, al llegar tu turno, se abre la votación.",
   "lowerHand": "Mejor no",
-  "handRaised": "mano levantada"
+  "handRaised": "mano levantada",
+  "makeHost": "Hacer anfitrión",
+  "removePlayer": "Sacar de la sala",
+  "removeConfirmTitle": "¿Sacar a {name}?",
+  "removeConfirmBody": "Sale de la sala. Si vuelve con el código, sus puntos seguirán ahí.",
+  "removeConfirmAction": "Sacar",
+  "managePlayer": "{name}: opciones de anfitrión",
+  "noticeHost": "{name} hizo anfitrión a {to}.",
+  "noticeHostYou": "{name} te hizo anfitrión.",
+  "fatal_kicked": "El anfitrión te sacó de la sala",
+  "fatalHelp_kicked": "Si fue un error, puedes volver a entrar con el código.",
+  "hostTapHint": "Toca a alguien para hacerlo anfitrión o sacarlo."
 }

@@ -4,7 +4,7 @@ import { HEARTBEAT_MS } from '../shared/config'
 import { type Profile, roomToken } from './lib'
 
 // Errors after which reconnecting is pointless.
-const FATAL = new Set(['notFound', 'full', 'expired', 'gone', 'badProfile', 'badToken', 'rateLimited'])
+const FATAL = new Set(['notFound', 'full', 'expired', 'gone', 'kicked', 'badProfile', 'badToken', 'rateLimited'])
 
 export type RoomConn = {
   view: View | null

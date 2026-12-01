@@ -87,7 +87,7 @@
   "pickTitle": "Pick a character",
   "pickSub": "Someone else will get it, so choose anyone the group could answer questions about. Real or fictional.",
   "characterName": "Character",
-  "characterPlaceholder": "Type a name",
+  "characterPlaceholder": "Type a name, or name + show",
   "lockIn": "Lock it in",
   "lockedIn": "Locked in. You can change it until everyone is ready.",
   "changePick": "Change my pick",
@@ -240,5 +240,16 @@
   "turnGuess": "Guess only on your turn",
   "turnGuessDesc": "Off your turn, “I’ve got it” raises your hand, and your guess is called when your turn comes.",
   "lowerHand": "Never mind",
-  "handRaised": "hand raised"
+  "handRaised": "hand raised",
+  "makeHost": "Make host",
+  "removePlayer": "Remove from room",
+  "removeConfirmTitle": "Remove {name}?",
+  "removeConfirmBody": "They leave the room. If they come back with the room code, their points will still be there.",
+  "removeConfirmAction": "Remove",
+  "managePlayer": "{name}: host options",
+  "noticeHost": "{name} made {to} the host.",
+  "noticeHostYou": "{name} made you the host.",
+  "fatal_kicked": "The host removed you from the room",
+  "fatalHelp_kicked": "If it was a mistake, you can join again with the room code.",
+  "hostTapHint": "Tap someone to make them host or remove them."
 }
