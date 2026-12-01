@@ -2,6 +2,7 @@
 // providers need keys, so they're checked against the real services once keys are added.
 import { describe, expect, it } from 'vitest'
 import { cleanChar } from '../shared/game'
+import { showMatches } from '../shared/show'
 import { enabledProviders, parseComicVine, parseFandom, parseIgdb, pickWiki } from './providers'
 
 describe('providers', () => {
@@ -23,6 +24,27 @@ describe('providers', () => {
     const bb = { name: 'Breaking Bad Wiki', url: 'https://breakingbad.fandom.com/', pageCount: 2000 }
     expect(pickWiki(['white', 'breaking', 'bad'], [bb])).toBeUndefined()
     expect(pickWiki(['breaking', 'bad'], [bb])).toBe(bb)
+  })
+
+  it('a show is named by its words, the start of one, or its initials', () => {
+    expect(showMatches(['prison'], 'Prison School')).toBe(true)
+    expect(showMatches(['prison', 'school'], 'Prison School')).toBe(true)
+    expect(showMatches(['tawog'], 'The Amazing World of Gumball')).toBe(true)
+    expect(showMatches(['school'], 'Kangoku Gakuen')).toBe(false)
+    expect(showMatches([], 'Prison School')).toBe(false)
+  })
+
+  it('a nickname found in the page text keeps only the best character', () => {
+    const wiki = { name: 'Prison School Wiki', url: 'https://prison-school.fandom.com/' }
+    const img = { source: 'https://static.wikia.nocookie.net/prison-school/images/a/ab/Gakuto.png/revision/latest/scale-to-width-down/250' }
+    const chars = [{ title: 'Category:Characters' }]
+    const j = { query: { pages: [
+      { title: 'Takehito Morokuzu', index: 1, thumbnail: img, categories: chars },
+      { title: 'Chapter 194', index: 2, thumbnail: img, categories: [{ title: 'Category:Chapters' }] },
+      { title: 'Mitsuko Yokoyama', index: 3, thumbnail: img, categories: chars },
+    ] } }
+    expect(parseFandom(j, wiki, 'gakuto')).toEqual([]) // no title starts with "gakuto"
+    expect(parseFandom(j, wiki, 'gakuto', false).map(c => c.name)).toEqual(['Takehito Morokuzu'])
   })
 
   it('keep Fandom pages that are characters, not episodes or subpages', () => {

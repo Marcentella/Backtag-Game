@@ -1,6 +1,7 @@
 // Character suggestions from every source, merged; plus pictures players add themselves.
 import type { Character } from '../shared/game'
 import { roomToken } from './lib'
+import { showMatches, words } from '../shared/show'
 import { searchWiki, type Suggestion } from './wiki'
 
 /** Abort when the caller aborts or after `ms`, whichever comes first. */
@@ -14,11 +15,13 @@ function deadline(ms: number, outer?: AbortSignal) {
 // ---------- AniList: anime, manga and game characters with official art. No key; called from the browser. ----------
 
 const ANILIST_QUERY = `query ($q: String) { Page(perPage: 4) { characters(search: $q, sort: [SEARCH_MATCH, FAVOURITES_DESC]) {
-  name { full } image { large } siteUrl media(perPage: 1, sort: POPULARITY_DESC) { nodes { title { english romaji } } } } } }`
+  name { full } image { large } siteUrl media(perPage: 3, sort: POPULARITY_DESC) { nodes { title { english romaji } } } } } }`
 
-type AniCharacter = { name: { full: string }; image?: { large?: string }; siteUrl: string; media?: { nodes: { title: { english?: string | null; romaji?: string | null } }[] } }
+type AniTitle = { english?: string | null; romaji?: string | null }
+type AniCharacter = { name: { full: string }; image?: { large?: string }; siteUrl: string; media?: { nodes: { title: AniTitle }[] } }
 
-export async function searchAniList(q: string, outer?: AbortSignal, ms = 4000): Promise<Character[]> {
+/** `show`: keep only characters from a show these words name ("gakuto" + "prison school"). */
+export async function searchAniList(q: string, outer?: AbortSignal, ms = 4000, show?: string[]): Promise<Character[]> {
   const d = deadline(ms, outer)
   try {
     const r = await fetch('https://graphql.anilist.co', {
@@ -28,17 +31,20 @@ export async function searchAniList(q: string, outer?: AbortSignal, ms = 4000): 
       signal: d.signal,
     })
     const j = (await r.json()) as { data?: { Page?: { characters?: AniCharacter[] } } }
-    return (j.data?.Page?.characters ?? []).map(c => {
-      const title = c.media?.nodes[0]?.title
-      const img = c.image?.large
-      return {
-        name: c.name.full,
-        desc: title?.english ?? title?.romaji ?? undefined,
-        img: img && !/\/default\.(jpg|png)$/.test(img) ? img : undefined, // AniList's "no picture" placeholder
-        url: c.siteUrl,
-        src: 'anilist' as const,
-      }
-    })
+    const titles = (c: AniCharacter) => (c.media?.nodes ?? []).flatMap(n => [n.title.english, n.title.romaji]).filter((x): x is string => !!x)
+    return (j.data?.Page?.characters ?? [])
+      .filter(c => !show || titles(c).some(t => showMatches(show, t)))
+      .map(c => {
+        const title = c.media?.nodes[0]?.title
+        const img = c.image?.large
+        return {
+          name: c.name.full,
+          desc: title?.english ?? title?.romaji ?? undefined,
+          img: img && !/\/default\.(jpg|png)$/.test(img) ? img : undefined, // AniList's "no picture" placeholder
+          url: c.siteUrl,
+          src: 'anilist' as const,
+        }
+      })
   } finally {
     d.done()
   }
@@ -102,17 +108,22 @@ export function mergeResults(q: string, wiki: Suggestion[], extra: Suggestion[],
 export function searchAll(q: string, lang: string, signal: AbortSignal, onUpdate: (items: Character[]) => void) {
   let wiki = { top: [] as Character[], rest: [] as Character[] }
   const extra: Record<string, Character[]> = {}
+  // "gakuto prison school" is nobody's name: also ask AniList for the first word or two, keeping only
+  // characters from the show the remaining words name. AniList knows nicknames ("Gakuto" → Takehito Morokuzu).
+  const w = words(q)
+  const splits = [1, 2].filter(i => i < w.length).map(i => ({ name: w.slice(0, i).join(' '), show: w.slice(i) }))
   // Fandom only answers when the query names a show ("penny tawog"), so its hits lead: Wikipedia's matches for
   // the whole phrase are guesses. Then Comic Vine and IGDB (via our server) before AniList: comics and games art first, anime after.
   const update = () => {
     if (signal.aborted) return
     const server = extra.server ?? []
     const fandom = server.filter(c => c.src === 'fandom')
-    onUpdate(mergeResults(q, [...fandom, ...wiki.top], [...server.filter(c => c.src !== 'fandom'), ...(extra.anilist ?? [])], wiki.rest))
+    onUpdate(mergeResults(q, [...fandom, ...(extra.anilistShow ?? []), ...wiki.top], [...server.filter(c => c.src !== 'fandom'), ...(extra.anilist ?? [])], wiki.rest))
   }
   return Promise.allSettled([
     searchWiki(q, lang, 6, signal).then(r => ((wiki = r), update())),
     searchAniList(q, signal).then(r => ((extra.anilist = r), update())),
+    ...splits.map(s => searchAniList(s.name, signal, 4000, s.show).then(r => ((extra.anilistShow = [...(extra.anilistShow ?? []), ...r]), update()))),
     searchServer(q, lang, signal).then(r => ((extra.server = r), update())),
   ])
 }
