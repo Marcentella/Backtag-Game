@@ -107,8 +107,9 @@ async function searchFandom(q: string, lang: string): Promise<Character[]> {
   const all = words(q)
   if (all.length < 2) return [] // a show needs naming: "penny tawog", "walter white breaking bad"
   // The show is the last 1–3 words. Longest match wins ("breaking bad" over "bad"), then the player's language.
+  // Both game languages are searched: a show's name picks its wiki's language ("patrick bob esponja" in English).
   const tries: { k: number; lang: string }[] = []
-  for (let k = Math.min(3, all.length - 1); k >= 1; k--) for (const l of new Set([lang, 'en'])) tries.push({ k, lang: l })
+  for (let k = Math.min(3, all.length - 1); k >= 1; k--) for (const l of new Set([lang, 'en', 'es'])) tries.push({ k, lang: l })
   const found = await Promise.all(tries.map(t => findWikis(all.slice(-t.k).join(' '), t.lang).then(ws => pickWiki(all.slice(-t.k), ws), () => undefined)))
   // A wiki that matched the words may still be the wrong one ("prison" → My Prison Wiki): try the next.
   const seen = new Set<string>()

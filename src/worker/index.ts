@@ -262,7 +262,7 @@ function limited(key: string, perMin: number) {
   return false
 }
 
-const SEARCH_CACHE_V = 3
+const SEARCH_CACHE_V = 4
 
 // The DOM lib in tsconfig hides the Workers-only `caches.default`.
 const edgeCache = () => (caches as unknown as { default: Cache }).default
