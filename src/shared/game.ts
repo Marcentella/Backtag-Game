@@ -341,11 +341,11 @@ export class Game {
       }
       case 'next':
         if (s.phase !== 'play' || (s.turn !== id && s.hostId !== id)) return 'notAllowed'
-        this.setTurn(this.nextTurn(s.turn))
+        this.setTurn(this.nextTurn(s.turn), now)
         return null
       case 'turn':
         if (s.phase !== 'play' || s.hostId !== id || !this.canHoldTurn(m.player)) return 'notAllowed'
-        this.setTurn(m.player)
+        this.setTurn(m.player, now)
         return null
       case 'guess':
         // Checked only when called: a guess already waiting in the queue stands even if the turn moves on.
@@ -377,7 +377,7 @@ export class Game {
           s.vote = null
           this.startQueued(now)
         }
-        if (s.turn === id) this.setTurn(this.nextTurn(id))
+        if (s.turn === id) this.setTurn(this.nextTurn(id), now)
         if (this.active.every(p => this.done(p.id))) this.finish()
         return null
       case 'veto':
@@ -499,14 +499,20 @@ export class Game {
     s.gaveUp = []
     s.raised = []
     s.phase = 'play'
-    this.setTurn(ids[Math.floor(Math.random() * ids.length)])
+    this.setTurn(ids[Math.floor(Math.random() * ids.length)], now)
     s.lastActivity = now
   }
 
   /** Every turn change goes through here, so the miss count always belongs to the current holder. */
-  private setTurn(id: string | null) {
-    if (id !== this.s.turn) this.s.turnMisses = 0
-    this.s.turn = id
+  private setTurn(id: string | null, now: number) {
+    const s = this.s
+    if (id !== s.turn) s.turnMisses = 0
+    s.turn = id
+    // A raised hand calls the guess as soon as the turn arrives. Taking it back still works until someone votes.
+    if (id && s.turnGuess && s.raised.includes(id) && this.canVoteOn('guess', id)) {
+      s.raised = s.raised.filter(r => r !== id)
+      this.openVote('guess', id, now)
+    }
   }
 
   /** Still playing this round: seated, dealt a card, hasn't guessed right or given up. */
@@ -560,16 +566,16 @@ export class Game {
     for (const id of voters) v.ballots[id] === 'yes' ? yes++ : v.ballots[id] === 'no' && no++
     this.s.result = { id: v.id, kind: v.kind, subject: v.subject, outcome, yes, no }
     this.s.vote = null
-    if (outcome === 'yes') this.apply(v)
-    else if (v.kind === 'guess' && this.s.passOnMiss && this.s.turn === v.subject && ++this.s.turnMisses >= this.s.missLimit) this.setTurn(this.nextTurn(v.subject))
+    if (outcome === 'yes') this.apply(v, now)
+    else if (v.kind === 'guess' && this.s.passOnMiss && this.s.turn === v.subject && ++this.s.turnMisses >= this.s.missLimit) this.setTurn(this.nextTurn(v.subject), now)
     this.startQueued(now)
   }
 
-  private apply(v: Vote) {
+  private apply(v: Vote, now: number) {
     const s = this.s
     if (v.kind === 'guess') {
       s.winners.push(v.subject)
-      if (s.turn === v.subject) this.setTurn(this.nextTurn(v.subject))
+      if (s.turn === v.subject) this.setTurn(this.nextTurn(v.subject), now)
       if (this.active.every(p => this.done(p.id))) this.finish()
     } else {
       s.cards[v.subject] = { char: null, by: this.repicker(v.subject, s.cards[v.subject].by) }
@@ -615,7 +621,7 @@ export class Game {
       s.vote = null
       this.startQueued(now)
     }
-    if (s.turn === id) this.setTurn(this.nextTurn(null))
+    if (s.turn === id) this.setTurn(this.nextTurn(null), now)
     this.fixHost(now)
     if (s.phase === 'pick') {
       if (this.active.length < MIN_PLAYERS) {

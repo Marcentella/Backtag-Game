@@ -238,7 +238,7 @@
   "notes": "My notes",
   "notesPlaceholder": "Am I real? Yes\nAm I an animal? No…",
   "turnGuess": "Guess only on your turn",
-  "turnGuessDesc": "Off your turn, “I’ve got it” only raises your hand. You call it on your turn.",
+  "turnGuessDesc": "Off your turn, “I’ve got it” raises your hand, and your guess is called when your turn comes.",
   "lowerHand": "Never mind",
   "handRaised": "hand raised"
 }

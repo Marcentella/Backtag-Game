@@ -340,6 +340,25 @@ describe('game flow', () => {
     expect(g.handle(ids[2], { t: 'raise', on: true }, 0)).toBe('notAllowed')
   })
 
+    it('a raised hand calls the guess when the turn arrives, and can still be taken back before any vote', () => {
+    const { g, ids } = dealt(3)
+    g.s.turnGuess = true
+    g.s.turn = ids[0]
+    g.handle(ids[1], { t: 'raise', on: true }, 0)
+    g.handle(ids[0], { t: 'next' }, 0)
+    expect(g.s.turn).toBe(ids[1])
+    expect(g.s.vote).toMatchObject({ kind: 'guess', subject: ids[1] })
+    expect(g.s.raised).toEqual([])
+    expect(g.handle(ids[1], { t: 'retract' }, 0)).toBeNull()
+    expect(g.s.vote).toBeNull()
+    // With a vote already running, the auto-called guess waits in the queue instead.
+    g.handle(ids[2], { t: 'raise', on: true }, 0)
+    g.handle(ids[0], { t: 'veto', holder: ids[1] }, 0)
+    expect(g.s.vote?.kind).toBe('veto')
+    g.handle(ids[1], { t: 'next' }, 0)
+    expect(g.s.queue).toEqual([{ kind: 'guess', subject: ids[2] }])
+  })
+
     it('leaving and coming back keeps your id, so your points stay yours', () => {
     const { g, ids } = dealt(2)
     g.handle(ids[0], { t: 'end' }, 0)
