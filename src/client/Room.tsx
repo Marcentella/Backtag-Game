@@ -8,6 +8,7 @@ import { useRoom } from './useRoom'
 import { burst, Icon, MuteToggle, Sheet, Tag, Thumb } from './ui'
 import { linkPicture, searchAll, uploadPicture } from './characters'
 import { type Source, SOURCES } from '../shared/sources'
+import { COLORS } from '../shared/avatar'
 
 type P = View['players'][number]
 type Send = (m: ClientMsg) => void
@@ -561,6 +562,8 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
   const won = view.winners.includes(view.me)
   const gaveUp = view.gaveUp.includes(view.me)
   const voteOnMe = view.vote?.kind === 'guess' && view.vote.subject === view.me
+  const notMyTurn = view.turnGuess && !!view.turn && view.turn !== view.me
+  const handUp = view.raised.includes(view.me)
   const name = (id: string) => view.players.find(p => p.id === id)?.name ?? '?'
 
   // Two-tap confirmations disarm themselves after 3 s.
@@ -661,6 +664,12 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
                 <button className="btn btn-secondary btn-guess" onClick={() => send({ t: 'retract' })}>
                   {t('takeBack')}
                 </button>
+              ) : notMyTurn && !voteOnMe ? (
+                // Off-turn you can't call it yet, but you can let everyone know you know (or bluff it).
+                <button className="btn btn-secondary btn-guess" aria-pressed={handUp} onClick={() => send({ t: 'raise', on: !handUp })}>
+                  <Hand color={COLORS[me.avatar[0]] ?? COLORS[0]} size={26} />
+                  {handUp ? t('lowerHand') : t('raiseHand')}
+                </button>
               ) : (
                 <button className="btn btn-primary btn-guess" disabled={voteOnMe} onClick={() => send({ t: 'guess' })}>
                   {voteOnMe ? t('guessPending') : t('guess')}
@@ -728,7 +737,9 @@ function Seat({ p, view, style, onOpen }: { p: P; view: View; style?: CSSPropert
   const turn = view.turn === p.id
   const card = view.cards[p.id]
   const scored = view.history.length > 0
-  const status = [mine && t('you'), scored && t('pointsN', { count: totalOf(view, p.id) }), turn && t('turnBadge'), place > 0 && t('placeN', { count: place, ordinal: 1 }), gaveUp && t('gaveUp'), !p.connected && t('offline')]
+  const host = p.id === view.hostId
+  const raised = view.raised.includes(p.id)
+  const status = [mine && t('you'), host && t('host'), raised && t('handRaised'), scored && t('pointsN', { count: totalOf(view, p.id) }), turn && t('turnBadge'), place > 0 && t('placeN', { count: place, ordinal: 1 }), gaveUp && t('gaveUp'), !p.connected && t('offline')]
     .filter(Boolean)
     .join(', ')
   return (
@@ -737,9 +748,11 @@ function Seat({ p, view, style, onOpen }: { p: P; view: View; style?: CSSPropert
         <Tag card={card} mine={mine} />
         <span className="seat-avatar">
           <Avatar a={p.avatar} size={56} />
+          {raised && <Hand color={COLORS[p.avatar[0]] ?? COLORS[0]} size={34} className="seat-hand" />}
           {place > 0 && <Medal place={place} />}
           {gaveUp && <span className="badge badge-gaveup" aria-hidden="true">{t('gaveUpBadge')}</span>}
           {turn && <span className="badge badge-turn" aria-hidden="true">{t('turnBadge')}</span>}
+          {host && <span className="badge badge-host" aria-hidden="true">{t('host')}</span>}
           {!p.connected && <span className="badge badge-off" aria-hidden="true">{t('offline')}</span>}
         </span>
         <span className="seat-name">
@@ -749,6 +762,19 @@ function Seat({ p, view, style, onOpen }: { p: P; view: View; style?: CSSPropert
       </button>
       {mine && <Notepad code={view.code} round={view.round} />}
     </li>
+  )
+}
+
+/** A pointing-up hand (☝) in the player's own colour: "I know who I am!" */
+function Hand({ color, size, className }: { color: string; size: number; className?: string }) {
+  return (
+    <svg className={className} width={size * 0.7} height={size} viewBox="0 0 24 34" aria-hidden="true">
+      <g fill={color} stroke="var(--ink)" strokeWidth="2" strokeLinejoin="round">
+        <rect x="7" y="1.5" width="6.5" height="22" rx="3.25" />
+        <rect x="3.5" y="16" width="17.5" height="16.5" rx="6" />
+      </g>
+      <path d="M13.5 21h4.5 M13.5 26h4.5 M3.5 24.5c3 .3 6.5-.6 8.5-2.5" fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinecap="round" />
+    </svg>
   )
 }
 
@@ -1041,6 +1067,14 @@ function TurnRule({ view, send }: { view: View; send: Send }) {
   const set = (on: boolean, limit: number) => send({ t: 'passOnMiss', on, limit })
   return (
     <div className="scoring-chip turn-rule" data-static={!host || undefined}>
+      <label className="turn-rule-row">
+        <Icon name="check" size={20} />
+        <span className="scoring-text">
+          <span className="scoring-name">{t('turnGuess')}</span>
+          <span className="scoring-desc">{t('turnGuessDesc')}</span>
+        </span>
+        <input type="checkbox" checked={view.turnGuess} disabled={!host} onChange={e => send({ t: 'turnGuess', on: e.target.checked })} />
+      </label>
       <label className="turn-rule-row">
         <Icon name="next" size={20} />
         <span className="scoring-text">

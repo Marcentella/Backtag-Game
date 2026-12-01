@@ -233,5 +233,10 @@
   "pasteClipboard": "Pegar",
   "pictureErr_clipboard": "No hay nada que pegar. Copia antes una imagen o su enlace.",
   "notes": "Mis notas",
-  "notesPlaceholder": "¿Soy real? Sí\n¿Soy un animal? No…"
+  "notesPlaceholder": "¿Soy real? Sí\n¿Soy un animal? No…",
+  "turnGuess": "Adivinar solo en tu turno",
+  "turnGuessDesc": "¿Ya lo sabes? Levanta la mano y dilo en tu turno.",
+  "raiseHand": "Levantar la mano",
+  "lowerHand": "Bajar la mano",
+  "handRaised": "mano levantada"
 }

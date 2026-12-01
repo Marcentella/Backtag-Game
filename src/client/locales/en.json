@@ -236,5 +236,10 @@
   "pasteClipboard": "Paste",
   "pictureErr_clipboard": "Nothing to paste. Copy a picture or its link first.",
   "notes": "My notes",
-  "notesPlaceholder": "Am I real? Yes\nAm I an animal? No…"
+  "notesPlaceholder": "Am I real? Yes\nAm I an animal? No…",
+  "turnGuess": "Guess only on your turn",
+  "turnGuessDesc": "Figured it out? Raise your hand, then call it on your turn.",
+  "raiseHand": "Raise hand",
+  "lowerHand": "Lower hand",
+  "handRaised": "hand raised"
 }

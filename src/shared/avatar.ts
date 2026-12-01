@@ -13,7 +13,11 @@ export const COLORS = [
   '#FF7EB6', // bubblegum
   '#A6764F', // cocoa
   '#8A96A8', // slate
+  '#E8262C', // red (appended: saved avatars store the index)
+  '#8E4FD8', // purple
 ] as const
+/** Picker order, so new colours sit next to their neighbours instead of at the end. */
+export const COLOR_ORDER = [11, 0, 1, 2, 3, 4, 5, 6, 7, 12, 8, 9, 10]
 export const BODIES = 4
 export const EYES = 6
 export const MOUTHS = 6

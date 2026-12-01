@@ -50,6 +50,10 @@ export type RoomState = {
   missLimit: number
   /** Wrong guesses by the current turn holder this turn. */
   turnMisses: number
+  /** "I've got it" only on your own turn, so a breakthrough has to wait (and can be bluffed). */
+  turnGuess: boolean
+  /** Raised a hand ("I know it!") off-turn. Just a signal, maybe a bluff; cleared when they call a guess. */
+  raised: string[]
   /** Token -> id of players who left, so coming back restores their id and with it their points. */
   left: Record<string, string>
 }
@@ -85,6 +89,8 @@ export type ClientMsg =
   | { t: 'scoring'; preset: Preset } // host, between rounds
   | { t: 'resetScores' } // host, between rounds: a fresh match in the same room
   | { t: 'passOnMiss'; on: boolean; limit: number } // host, any time
+  | { t: 'turnGuess'; on: boolean } // host, any time
+  | { t: 'raise'; on: boolean } // raise or lower your hand
   | { t: 'veto'; holder: string }
   | { t: 'ballot'; vote: number; choice: Ballot }
   | { t: 'end' }
@@ -110,6 +116,8 @@ export type View = {
   notice: Notice | null
   passOnMiss: boolean
   missLimit: number
+  turnGuess: boolean
+  raised: string[]
   turn: string | null
   vote: { id: number; kind: VoteKind; subject: string; voters: number; cast: number; mine: Ballot | null; canVote: boolean; deadline: number } | null
   queued: number
@@ -214,6 +222,8 @@ export class Game {
     s.passOnMiss ??= true
     s.missLimit ??= 1
     s.turnMisses ??= 0
+    s.turnGuess ??= true
+    s.raised ??= []
     s.left ??= {}
   }
 
@@ -244,7 +254,7 @@ export class Game {
     return new Game({
       code, phase: 'lobby', hostId: null, players: [], picks: {}, cards: {}, winners: [],
       turn: null, vote: null, queue: [], result: null, seq: 0, round: 0, lastActivity: now, uploads: {},
-      hostAwaySince: null, gaveUp: [], dealt: 0, history: [], scoring: 'simple', notice: null, passOnMiss: true, missLimit: 1, turnMisses: 0, left: {},
+      hostAwaySince: null, gaveUp: [], dealt: 0, history: [], scoring: 'simple', notice: null, passOnMiss: true, missLimit: 1, turnMisses: 0, turnGuess: true, raised: [], left: {},
     })
   }
 
@@ -338,7 +348,9 @@ export class Game {
         this.setTurn(m.player)
         return null
       case 'guess':
-        if (!this.canVoteOn('guess', id)) return 'notAllowed'
+        // Checked only when called: a guess already waiting in the queue stands even if the turn moves on.
+        if (!this.canVoteOn('guess', id) || (s.turnGuess && s.turn && s.turn !== id)) return 'notAllowed'
+        s.raised = s.raised.filter(r => r !== id)
         this.openVote('guess', id, now)
         return null
       // Take back your own guess: only while it's queued, or open with no votes cast yet.
@@ -411,6 +423,15 @@ export class Game {
         s.passOnMiss = m.on
         s.missLimit = m.limit
         return null
+      case 'raise':
+        if (s.phase !== 'play' || !s.cards[id] || this.done(id) || typeof m.on !== 'boolean') return 'notAllowed'
+        s.raised = s.raised.filter(r => r !== id)
+        if (m.on) s.raised.push(id)
+        return null
+      case 'turnGuess':
+        if (s.hostId !== id || typeof m.on !== 'boolean') return 'notAllowed'
+        s.turnGuess = m.on
+        return null
       case 'leave':
         this.remove(id, now)
         return null
@@ -476,6 +497,7 @@ export class Game {
     s.picks = {}
     s.dealt = ids.length
     s.gaveUp = []
+    s.raised = []
     s.phase = 'play'
     this.setTurn(ids[Math.floor(Math.random() * ids.length)])
     s.lastActivity = now
@@ -637,6 +659,8 @@ export class Game {
       notice: s.notice,
       passOnMiss: s.passOnMiss,
       missLimit: s.missLimit,
+      turnGuess: s.turnGuess,
+      raised: s.phase === 'play' ? s.raised.filter(r => !this.done(r) && this.player(r)) : [],
       turn: s.turn,
       vote: v && {
         id: v.id, kind: v.kind, subject: v.subject, voters: voters.length,

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { ACCESSORIES, BODIES, COLORS, EYES, MOUTHS, randomAvatar, type Avatar as AvatarData } from '../shared/avatar'
+import { ACCESSORIES, BODIES, COLOR_ORDER, COLORS, EYES, MOUTHS, randomAvatar, type Avatar as AvatarData } from '../shared/avatar'
 import { cleanText } from '../shared/game'
 import { NICK_MAX } from '../shared/config'
 import { Avatar } from './Avatar'
@@ -91,14 +91,14 @@ export function AvatarMaker({ initial, onDone, firstTime }: { initial: Profile |
       <div className="maker-panel" role="tabpanel">
         {tab === 'color' && (
           <div className="swatches">
-            {COLORS.map((c, i) => (
+            {COLOR_ORDER.map((i, k) => (
               <button
-                key={c}
+                key={i}
                 type="button"
                 className="swatch"
-                style={{ background: c }}
+                style={{ background: COLORS[i] }}
                 aria-pressed={a[0] === i}
-                aria-label={t('colorN', { n: i + 1 })}
+                aria-label={t('colorN', { n: k + 1 })}
                 onClick={() => set(0, i)}
               />
             ))}

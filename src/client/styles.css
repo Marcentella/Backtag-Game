@@ -1082,6 +1082,40 @@ dialog .maker-foot {
   background: var(--ink);
   color: var(--mark);
 }
+.seat-hand {
+  position: absolute;
+  left: -10px;
+  top: -12px;
+  rotate: -10deg;
+  transform-origin: 50% 100%;
+  animation: hand-up 520ms var(--ease-out);
+}
+@keyframes hand-up {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.5);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.08) rotate(-8deg);
+  }
+  80% {
+    transform: rotate(6deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+.badge-host {
+  /* Mirrors the turn badge on the opposite corner; quiet so it never competes with whose turn it is. */
+  right: calc(100% - 14px);
+  bottom: 2px;
+  padding: 3px 6px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 0 0 1.5px var(--ink);
+  white-space: nowrap;
+}
 .badge-off {
   left: 50%;
   top: 50%;

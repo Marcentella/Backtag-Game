@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cleanChar, cleanText, derange, Game, PRESETS, pointsFor, resolveVote, type Ballot } from './game'
 import { HOST_GRACE_MS, VOTE_TIMEOUT_MS } from './config'
-import type { Avatar } from './avatar'
+import { type Avatar, COLOR_ORDER, COLORS } from './avatar'
 
 const AV: Avatar = [0, 0, 0, 0, 0]
 const tok = (i: number) => `token-${i}-xxxxxxxxxxxxxxxx`
@@ -10,6 +10,7 @@ const tok = (i: number) => `token-${i}-xxxxxxxxxxxxxxxx`
 function room(n: number) {
   const g = Game.create('ABCD', 0)
   const ids = Array.from({ length: n }, (_, i) => (g.join(tok(i), `P${i}`, AV, 0) as { id: string }).id)
+  g.s.turnGuess = false // most tests guess whenever they like; the turn-only rule has its own test
   return { g, ids }
 }
 function dealt(n: number, names?: string[]) {
@@ -18,6 +19,12 @@ function dealt(n: number, names?: string[]) {
   r.ids.forEach((id, i) => r.g.handle(id, { t: 'pick', char: { name: names?.[i] ?? `Secret-${i}-Q7` } }, 0))
   return r
 }
+
+describe('avatar colours', () => {
+  it('the picker order lists every colour exactly once', () => {
+    expect([...COLOR_ORDER].sort((x, y) => x - y)).toEqual(COLORS.map((_, i) => i))
+  })
+})
 
 describe('derange', () => {
   it('never assigns anyone their own pick, for N = 2..12', () => {
@@ -297,7 +304,43 @@ describe('game flow', () => {
     expect(g.s.history).toEqual([{ round: 1, points: { [ids[1]]: 2, [ids[2]]: 1, [ids[0]]: 0 } }]) // default preset: simple
   })
 
-  it('leaving and coming back keeps your id, so your points stay yours', () => {
+  it('with turn-only guessing, only whoever holds the turn can call a guess; one already queued stands', () => {
+    const { g, ids } = dealt(3)
+    const host = g.s.hostId!
+    expect(Game.create('WXYZ', 0).s.turnGuess).toBe(true) // the default
+    expect(g.handle(ids[1], { t: 'turnGuess', on: true }, 0)).toBe('notAllowed') // host only
+    expect(g.handle(host, { t: 'turnGuess', on: true }, 0)).toBeNull()
+    g.s.turn = ids[0]
+    expect(g.handle(ids[1], { t: 'guess' }, 0)).toBe('notAllowed')
+    g.handle(ids[0], { t: 'veto', holder: ids[2] }, 0) // something to queue behind
+    expect(g.handle(ids[0], { t: 'guess' }, 0)).toBeNull()
+    expect(g.s.queue).toEqual([{ kind: 'guess', subject: ids[0] }])
+    g.handle(ids[0], { t: 'next' }, 0)
+    expect(g.handle(ids[1], { t: 'guess' }, 0)).toBeNull() // their turn now
+    expect(g.s.queue.map(q => q.subject)).toEqual([ids[0], ids[1]]) // the earlier guess wasn't dropped
+    expect(g.handle(host, { t: 'turnGuess', on: false }, 0)).toBeNull()
+    expect(g.handle(ids[2], { t: 'guess' }, 0)).toBeNull() // anyone, any time
+  })
+
+  it('a raised hand can be lowered, clears when you call your guess, and hides once you are done', () => {
+    const { g, ids } = dealt(3)
+    g.s.turnGuess = true
+    g.s.turn = ids[1]
+    expect(g.handle(ids[0], { t: 'raise', on: true }, 0)).toBeNull()
+    expect(g.viewFor(ids[2], 0).raised).toEqual([ids[0]])
+    expect(g.handle(ids[0], { t: 'raise', on: false }, 0)).toBeNull() // changed their mind
+    expect(g.s.raised).toEqual([])
+    g.handle(ids[0], { t: 'raise', on: true }, 0)
+    g.s.turn = ids[0]
+    g.handle(ids[0], { t: 'guess' }, 0)
+    expect(g.s.raised).toEqual([])
+    g.handle(ids[2], { t: 'raise', on: true }, 0)
+    g.handle(ids[2], { t: 'giveUp' }, 0)
+    expect(g.viewFor(ids[1], 0).raised).toEqual([])
+    expect(g.handle(ids[2], { t: 'raise', on: true }, 0)).toBe('notAllowed')
+  })
+
+    it('leaving and coming back keeps your id, so your points stay yours', () => {
     const { g, ids } = dealt(2)
     g.handle(ids[0], { t: 'end' }, 0)
     g.handle(ids[1], { t: 'leave' }, 0)
