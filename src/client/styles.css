@@ -866,10 +866,26 @@ dialog .maker-foot {
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 10px 6px;
 }
 .lock-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 64px;
+}
+.lock-avatar {
   position: relative;
+}
+.lock-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 16px;
 }
 .lock-item:not([data-locked]) svg[role='img'] {
   opacity: 0.45;
@@ -998,6 +1014,7 @@ dialog .maker-foot {
   box-shadow: 0 0 0 6px rgb(255 224 74 / 0.35);
 }
 .seat-hit {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1112,15 +1129,22 @@ dialog .maker-foot {
     transform: none;
   }
 }
-.badge-host {
-  /* Mirrors the turn badge on the opposite corner; quiet so it never competes with whose turn it is. */
-  right: calc(100% - 14px);
-  bottom: 2px;
-  padding: 3px 6px;
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 0 0 1.5px var(--ink);
+/* Small and quiet: the host matters, but never more than whose turn it is. */
+.host-tag {
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
   white-space: nowrap;
+}
+/* Hangs under the name without moving the avatar off its spot on the ring. */
+.seat-host {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  translate: -50% 1px;
 }
 .badge-off {
   left: 50%;

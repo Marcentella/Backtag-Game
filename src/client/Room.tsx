@@ -487,10 +487,14 @@ function PickPhase({ view, send, onLeave }: { view: View; send: Send; onLeave: (
         <ul className="lock-row">
           {active.map(p => (
             <li key={p.id} className="lock-item" data-locked={p.locked || undefined} data-offline={!p.connected || undefined}>
-              <Avatar a={p.avatar} size={44} label={p.name} />
-              <span className="lock-mark" aria-label={p.locked ? t('lockedFor', { name: p.name }) : t('pickingFor', { name: p.name })}>
-                {p.locked ? <Icon name="check" size={14} /> : null}
+              <span className="lock-avatar">
+                <Avatar a={p.avatar} size={44} label={p.name} />
+                <span className="lock-mark" aria-label={p.locked ? t('lockedFor', { name: p.name }) : t('pickingFor', { name: p.name })}>
+                  {p.locked ? <Icon name="check" size={14} /> : null}
+                </span>
               </span>
+              <span className="lock-name" dir="auto" aria-hidden="true">{p.name}</span>
+              {p.id === view.hostId && <span className="host-tag">{t('host')}</span>}
             </li>
           ))}
         </ul>
@@ -754,13 +758,13 @@ function Seat({ p, view, style, onOpen }: { p: P; view: View; style?: CSSPropert
           {place > 0 && <Medal place={place} />}
           {gaveUp && <span className="badge badge-gaveup" aria-hidden="true">{t('gaveUpBadge')}</span>}
           {turn && <span className="badge badge-turn" aria-hidden="true">{t('turnBadge')}</span>}
-          {host && <span className="badge badge-host" aria-hidden="true">{t('host')}</span>}
           {!p.connected && <span className="badge badge-off" aria-hidden="true">{t('offline')}</span>}
         </span>
         <span className="seat-name">
           <span className="seat-name-text" dir="auto">{p.name}</span>
           {scored && <span className="seat-score" aria-hidden="true">{totalOf(view, p.id)}</span>}
         </span>
+        {host && <span className="host-tag seat-host" aria-hidden="true">{t('host')}</span>}
       </button>
       {mine && <Notepad code={view.code} round={view.round} />}
     </li>
