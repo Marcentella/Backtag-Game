@@ -173,7 +173,7 @@
   "sourcesCredit": "Sugerencias de {sources}.",
   "seeOn": "Verlo en {site}",
   "addPicture": "Subir una imagen",
-  "pasteLink": "Pegar un enlace",
+  "pasteLink": "Pegar imagen/enlace",
   "linkPlaceholder": "Enlace a una imagen (https://…)",
   "useLink": "Usar enlace",
   "addingPicture": "Añadiendo la imagen…",
@@ -210,7 +210,6 @@
   "noticeScoring": "{name} cambió la puntuación a {preset}.",
   "noticeReset": "{name} reinició los puntos.",
   "resetScores": "Reiniciar puntos",
-  "resetScoresConfirm": "Toca otra vez para reiniciar",
   "takeBack": "Retirar mi intento",
   "noticeRetract": "{name} retiró su intento.",
   "searching": "Buscando…",
@@ -223,5 +222,16 @@
   "dealNow": {
     "one": "Empezar sin esa persona (1 se pierde esta ronda)",
     "other": "Empezar sin ellos ({count} se pierden esta ronda)"
-  }
+  },
+  "cancel": "Cancelar",
+  "leaveConfirmTitle": "¿Salir de la sala?",
+  "leaveConfirmBody": "Si vuelves, tus puntos seguirán aquí. Si sales a mitad de ronda, quedas fuera de esta ronda.",
+  "leaveConfirmAction": "Salir",
+  "resetConfirmTitle": "¿Reiniciar puntos?",
+  "resetConfirmBody": "Los puntos de todos vuelven a cero. No se puede deshacer.",
+  "resetConfirmAction": "Reiniciar",
+  "pasteClipboard": "Pegar",
+  "pictureErr_clipboard": "No hay nada que pegar. Copia antes una imagen o su enlace.",
+  "notes": "Mis notas",
+  "notesPlaceholder": "¿Soy real? Sí\n¿Soy un animal? No…"
 }

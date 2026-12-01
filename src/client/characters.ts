@@ -116,7 +116,7 @@ export function searchAll(q: string, lang: string, signal: AbortSignal, onUpdate
 const MAX_INPUT_BYTES = 15_000_000
 
 /** Shrink to 384px JPEG on the phone: small upload, and it strips EXIF (location) data. */
-async function shrink(file: File, max = 384): Promise<Blob> {
+async function shrink(file: Blob, max = 384): Promise<Blob> {
   if (file.size > MAX_INPUT_BYTES) throw new Error('tooBig')
   const bmp = await createImageBitmap(file).catch(() => {
     throw new Error('notImage')
@@ -141,5 +141,5 @@ async function post(code: string, path: string, body: BodyInit, type: string): P
 }
 
 /** Returns the room-local picture path. Errors carry a code: tooBig, notImage, badLink, tooMany… */
-export const uploadPicture = async (code: string, file: File) => post(code, 'img', await shrink(file), 'image/jpeg')
+export const uploadPicture = async (code: string, file: Blob) => post(code, 'img', await shrink(file), 'image/jpeg')
 export const linkPicture = (code: string, url: string) => post(code, 'img-url', JSON.stringify({ url }), 'application/json')

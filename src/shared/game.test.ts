@@ -297,6 +297,14 @@ describe('game flow', () => {
     expect(g.s.history).toEqual([{ round: 1, points: { [ids[1]]: 2, [ids[2]]: 1, [ids[0]]: 0 } }]) // default preset: simple
   })
 
+  it('leaving and coming back keeps your id, so your points stay yours', () => {
+    const { g, ids } = dealt(2)
+    g.handle(ids[0], { t: 'end' }, 0)
+    g.handle(ids[1], { t: 'leave' }, 0)
+    expect((g.join(tok(1), 'P1', AV, 0) as { id: string }).id).toBe(ids[1])
+    expect(g.s.history[0].points).toHaveProperty(ids[1])
+  })
+
   it('giving up cancels your own open guess vote, and the last one standing giving up ends the round', () => {
     const { g, ids } = dealt(2)
     g.handle(ids[0], { t: 'guess' }, 0)

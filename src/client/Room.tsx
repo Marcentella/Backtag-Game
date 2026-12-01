@@ -3,7 +3,7 @@ import { encode } from 'uqr'
 import { MIN_PLAYERS, MISS_LIMIT_MAX, RESULT_SHOW_MS, RING_MAX, VOTE_TIMEOUT_MS } from '../shared/config'
 import { type Character, type ClientMsg, PRESETS, type Result, type View } from '../shared/game'
 import { Avatar } from './Avatar'
-import { langStore, type MsgKey, navigate, play, type Profile, t, unlockAudio, useNow, useWakeLock } from './lib'
+import { langStore, local, type MsgKey, navigate, play, type Profile, t, unlockAudio, useNow, useWakeLock } from './lib'
 import { useRoom } from './useRoom'
 import { burst, Icon, MuteToggle, Sheet, Tag, Thumb } from './ui'
 import { linkPicture, searchAll, uploadPicture } from './characters'
@@ -24,6 +24,7 @@ export function Room({ code, profile, nav }: { code: string; profile: Profile; n
     if (fatal === 'gone') navigate('/')
   }, [fatal])
   const toast = useNoticeToast(view)
+  const [leaving, setLeaving] = useState(false)
 
   if (fatal && fatal !== 'gone') {
     return (
@@ -46,10 +47,20 @@ export function Room({ code, profile, nav }: { code: string; profile: Profile; n
     )
   }
 
-  const leave = () => {
-    send({ t: 'leave' })
-    navigate('/')
-  }
+  const onLeave = () => setLeaving(true)
+  const confirmLeave = (
+    <Confirm
+      open={leaving}
+      title={t('leaveConfirmTitle')}
+      body={t('leaveConfirmBody')}
+      action={t('leaveConfirmAction')}
+      onClose={() => setLeaving(false)}
+      onConfirm={() => {
+        send({ t: 'leave' })
+        navigate('/')
+      }}
+    />
+  )
   const offline = !online && <div className="offline-bar" role="status">{t('reconnecting')}</div>
   const me = view.players.find(p => p.id === view.me)
 
@@ -58,7 +69,8 @@ export function Room({ code, profile, nav }: { code: string; profile: Profile; n
       <>
         {offline}
         {toast}
-        <Table view={view} send={send} code={code} onLeave={leave} notice={notice} />
+        {confirmLeave}
+        <Table view={view} send={send} code={code} onLeave={onLeave} notice={notice} />
       </>
     )
   }
@@ -66,11 +78,26 @@ export function Room({ code, profile, nav }: { code: string; profile: Profile; n
     <main className="screen screen-room">
       {offline}
       {toast}
+      {confirmLeave}
       {nav}
-      {view.phase === 'lobby' && <Lobby view={view} send={send} code={code} onLeave={leave} notice={notice} />}
-      {view.phase === 'pick' && <PickPhase view={view} send={send} onLeave={leave} />}
-      {view.phase === 'end' && <Reveal view={view} send={send} onLeave={leave} />}
+      {view.phase === 'lobby' && <Lobby view={view} send={send} code={code} onLeave={onLeave} notice={notice} />}
+      {view.phase === 'pick' && <PickPhase view={view} send={send} onLeave={onLeave} />}
+      {view.phase === 'end' && <Reveal view={view} send={send} onLeave={onLeave} />}
     </main>
+  )
+}
+
+/** A yes/cancel sheet for actions that are hard to undo. */
+function Confirm({ open, title, body, action, onConfirm, onClose }: { open: boolean; title: string; body: string; action: string; onConfirm: () => void; onClose: () => void }) {
+  return (
+    <Sheet open={open} onClose={onClose} label={title}>
+      <h2 className="sheet-title">{title}</h2>
+      <p className="screen-sub">{body}</p>
+      <div className="actions-row">
+        <button className="btn btn-primary btn-block" onClick={() => (onConfirm(), onClose())}>{action}</button>
+        <button className="btn btn-ghost" onClick={onClose}>{t('cancel')}</button>
+      </div>
+    </Sheet>
   )
 }
 
@@ -242,6 +269,21 @@ function PictureControls({ code, value, onChange }: { code: string; value: Chara
     }
   }
   const submitLink = () => link.trim() && run(() => linkPicture(code, link.trim()))
+  const uploadBlob = (b: Blob) => void run(() => uploadPicture(code, b))
+  // With the field empty the button reads the clipboard: a copied picture is uploaded, a copied link used.
+  const pasteClipboard = async () => {
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find(x => x.startsWith('image/'))
+        if (type) return uploadBlob(await item.getType(type))
+      }
+    } catch {}
+    try {
+      const text = (await navigator.clipboard.readText()).trim()
+      if (text) return void run(() => linkPicture(code, text))
+    } catch {}
+    setError(t('pictureErr_clipboard'))
+  }
 
   return (
     <div className="pic">
@@ -283,9 +325,13 @@ function PictureControls({ code, value, onChange }: { code: string; value: Chara
             value={link}
             onChange={e => setLink(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), void submitLink())}
+            onPaste={e => {
+              const f = Array.from(e.clipboardData.files).find(x => x.type.startsWith('image/'))
+              if (f) (e.preventDefault(), uploadBlob(f))
+            }}
           />
-          <button type="button" className="btn btn-secondary" disabled={busy || !link.trim()} onClick={() => void submitLink()}>
-            {t('useLink')}
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void (link.trim() ? submitLink() : pasteClipboard())}>
+            {link.trim() ? t('useLink') : t('pasteClipboard')}
           </button>
         </div>
       )}
@@ -352,10 +398,17 @@ function CharacterPicker({ code, initial, submitLabel, onPick }: { code: string;
           onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 120)}
           onKeyDown={e => {
+            // Enter never locks in (phone keyboards put it right under your thumb): it picks the
+            // highlighted suggestion, or just closes the list so the name can be edited.
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              if (showList && active >= 0) choose(items[active])
+              else setOpen(false)
+              return
+            }
             if (!showList) return
             if (e.key === 'ArrowDown') (e.preventDefault(), setActive(a => (a + 1) % items.length))
             else if (e.key === 'ArrowUp') (e.preventDefault(), setActive(a => (a - 1 + items.length) % items.length))
-            else if (e.key === 'Enter' && active >= 0) (e.preventDefault(), choose(items[active]))
             else if (e.key === 'Escape') setOpen(false)
           }}
         />
@@ -524,6 +577,9 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
     return { x: 50 + RX * Math.cos(a), y: CY + RY * Math.sin(a) }
   }
   const turnK = ordered.findIndex(p => p.id === view.turn)
+  // The middle card takes the felt's width, less any seat level with it (a seat's name reaches ~58px past its centre).
+  const beside = ordered.map((_, k) => pos(k)).filter(p => Math.abs(p.y - CY) < RY * 0.6).map(p => Math.abs(p.x - 50))
+  const centerW = beside.length ? `max(41cqw, ${2 * Math.min(...beside)}cqw - 116px)` : '62cqw'
 
   return (
     <main className="screen screen-table">
@@ -533,25 +589,17 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
           <span>{code}</span>
         </button>
         <div className="nav-tools">
-          {isHost && view.phase === 'play' && (
-            <button
-              className="btn btn-ghost btn-small"
-              data-armed={confirmEnd || undefined}
-              onClick={() => (confirmEnd ? send({ t: 'end' }) : setConfirmEnd(true))}
-            >
-              {confirmEnd ? t('endRoundConfirm') : t('endRound')}
-            </button>
-          )}
-          {view.history.length > 0 && (
-            <button className="icon-btn" onClick={() => setScoresOpen(true)} aria-label={t('scores')} title={t('scores')}>
-              <Icon name="trophy" />
-            </button>
-          )}
           <MuteToggle />
           <button className="icon-btn" onClick={onLeave} aria-label={t('leaveRoom')} title={t('leaveRoom')}>
             <Icon name="leave" />
           </button>
         </div>
+        {/* Hangs under the leave button, in the table's empty top corner. */}
+        {view.history.length > 0 && (
+          <button className="icon-btn scores-btn" onClick={() => setScoresOpen(true)} aria-label={t('scores')} title={t('scores')}>
+            <Icon name="trophy" />
+          </button>
+        )}
       </header>
 
       {me.spectator && <p className="banner" role="status">{view.phase === 'pick' ? t('spectatingPick') : t('spectating')}</p>}
@@ -572,7 +620,7 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
             />
           ))}
         </ul>
-        <div className="center" aria-live="polite">
+        <div className="center" aria-live="polite" style={layout === 'ring' ? ({ '--cw': centerW } as CSSProperties) : undefined}>
           <Center view={view} send={send} result={result} name={name} />
         </div>
       </div>
@@ -586,8 +634,9 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
         </p>
       )}
 
-      {!me.spectator && view.phase === 'play' && (
+      {(!me.spectator || isHost) && view.phase === 'play' && (
         <footer className="actions">
+          {!me.spectator && (
           <div className="actions-main">
             {/* Only whoever is asking can pass; the host can skip anyone (bathroom break, phone call). */}
             {view.turn && (view.turn === view.me || isHost) && (
@@ -619,7 +668,19 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
               )
             )}
           </div>
-          {!won && !gaveUp && (
+          )}
+          {/* Host's End round on the left, Give up on the right: down here no tag can cover them. */}
+          <div className="actions-sub">
+          {isHost && (
+            <button
+              className="btn btn-ghost btn-small"
+              data-armed={confirmEnd || undefined}
+              onClick={() => (confirmEnd ? send({ t: 'end' }) : setConfirmEnd(true))}
+            >
+              {confirmEnd ? t('endRoundConfirm') : t('endRound')}
+            </button>
+          )}
+          {!me.spectator && !won && !gaveUp && (
             <button
               className="btn btn-ghost btn-small give-up"
               data-armed={confirmGiveUp || undefined}
@@ -629,6 +690,7 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
               {confirmGiveUp ? t('giveUpConfirm') : t('giveUp')}
             </button>
           )}
+          </div>
         </footer>
       )}
       {notice && notice.code === 'notAllowed' && <span className="sr-only" role="status">{t('notAllowed')}</span>}
@@ -665,7 +727,8 @@ function Seat({ p, view, style, onOpen }: { p: P; view: View; style?: CSSPropert
   const gaveUp = view.gaveUp.includes(p.id)
   const turn = view.turn === p.id
   const card = view.cards[p.id]
-  const status = [mine && t('you'), turn && t('turnBadge'), place > 0 && t('placeN', { count: place, ordinal: 1 }), gaveUp && t('gaveUp'), !p.connected && t('offline')]
+  const scored = view.history.length > 0
+  const status = [mine && t('you'), scored && t('pointsN', { count: totalOf(view, p.id) }), turn && t('turnBadge'), place > 0 && t('placeN', { count: place, ordinal: 1 }), gaveUp && t('gaveUp'), !p.connected && t('offline')]
     .filter(Boolean)
     .join(', ')
   return (
@@ -679,11 +742,60 @@ function Seat({ p, view, style, onOpen }: { p: P; view: View; style?: CSSPropert
           {turn && <span className="badge badge-turn" aria-hidden="true">{t('turnBadge')}</span>}
           {!p.connected && <span className="badge badge-off" aria-hidden="true">{t('offline')}</span>}
         </span>
-        <span className="seat-name" dir="auto">
-          {p.name}
+        <span className="seat-name">
+          <span className="seat-name-text" dir="auto">{p.name}</span>
+          {scored && <span className="seat-score" aria-hidden="true">{totalOf(view, p.id)}</span>}
         </span>
       </button>
+      {mine && <Notepad code={view.code} round={view.round} />}
     </li>
+  )
+}
+
+/** A private notepad held at your own seat, for keeping track of your questions. Stays on this phone
+ *  (survives a reload) and starts blank each round. */
+function Notepad({ code, round }: { code: string; round: number }) {
+  const key = `notes:${code}`
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState(() => {
+    try {
+      const n = JSON.parse(local.get(key) ?? 'null')
+      return n?.round === round ? String(n.text) : ''
+    } catch {
+      return ''
+    }
+  })
+  return (
+    <>
+      <button className="notepad-btn" data-filled={text.trim() ? true : undefined} onClick={() => setOpen(true)} aria-label={t('notes')} title={t('notes')}>
+        <svg width="36" height="36" viewBox="0 0 44 44" aria-hidden="true">
+          <rect x="3" y="6" width="28" height="35" rx="4" fill="#fff8d6" stroke="currentColor" strokeWidth="2.4" />
+          <path d="M3 13.5V10a4 4 0 0 1 4-4h20a4 4 0 0 1 4 4v3.5z" fill="var(--tag)" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" />
+          <path d="M9 3.5v6 M17 3.5v6 M25 3.5v6" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+          <path className="notepad-lines" d="M8.5 21h16 M8.5 27h16 M8.5 33h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          <g transform="rotate(35 31 25)">
+            <rect x="28" y="10" width="6" height="22" rx="1.5" fill="var(--mark)" stroke="currentColor" strokeWidth="2" />
+            <path d="M28 32h6l-3 6z" fill="currentColor" />
+          </g>
+        </svg>
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} label={t('notes')}>
+        <h2 className="sheet-title">{t('notes')}</h2>
+        <textarea
+          className="notepad"
+          dir="auto"
+          value={text}
+          placeholder={t('notesPlaceholder')}
+          aria-label={t('notes')}
+          maxLength={4000}
+          spellCheck={false}
+          onChange={e => {
+            setText(e.target.value)
+            local.set(key, JSON.stringify({ round, text: e.target.value }))
+          }}
+        />
+      </Sheet>
+    </>
   )
 }
 
@@ -827,9 +939,11 @@ function RepickSheet({ view, send, name }: { view: View; send: Send; name: (id: 
 
 // ---------- round end ----------
 
+const totalOf = (view: View, id: string) => view.history.reduce((n, h) => n + (h.points[id] ?? 0), 0)
+
 /** Running score log for the room: one column per finished round, plus the total. */
 function ScoreTable({ view }: { view: View }) {
-  const total = (id: string) => view.history.reduce((n, h) => n + (h.points[id] ?? 0), 0)
+  const total = (id: string) => totalOf(view, id)
   // Everyone still in the room who played at least one round, best total first.
   const rows = view.players.filter(p => view.history.some(h => p.id in h.points)).sort((a, b) => total(b.id) - total(a.id))
   if (!rows.length) return null
@@ -840,9 +954,10 @@ function ScoreTable({ view }: { view: View }) {
           <thead>
             <tr>
               <th scope="col" className="scores-player">{t('player')}</th>
-              {view.history.map(h => (
+              {/* Numbered by position: a round abandoned in the pick phase never scores, and a reset starts over. */}
+              {view.history.map((h, i) => (
                 <th key={h.round} scope="col">
-                  <abbr title={t('roundN', { n: h.round })}>{t('roundShort', { n: h.round })}</abbr>
+                  <abbr title={t('roundN', { n: i + 1 })}>{t('roundShort', { n: i + 1 })}</abbr>
                 </th>
               ))}
               <th scope="col" className="scores-total">{t('total')}</th>
@@ -957,23 +1072,24 @@ function TurnRule({ view, send }: { view: View; send: Send }) {
   )
 }
 
-/** Host only, two taps: clear the score log for a fresh match without leaving the room. */
+/** Host only, confirmed: clear the score log for a fresh match without leaving the room. */
 function ResetScores({ view, send }: { view: View; send: Send }) {
-  const [armed, setArmed] = useState(false)
-  useEffect(() => {
-    if (!armed) return
-    const id = setTimeout(() => setArmed(false), 3000)
-    return () => clearTimeout(id)
-  }, [armed])
+  const [open, setOpen] = useState(false)
   if (view.hostId !== view.me || view.phase === 'play' || !view.history.length) return null
   return (
-    <button
-      className="btn btn-ghost btn-small reset-scores"
-      data-armed={armed || undefined}
-      onClick={() => (armed ? (send({ t: 'resetScores' }), setArmed(false)) : setArmed(true))}
-    >
-      {armed ? t('resetScoresConfirm') : t('resetScores')}
-    </button>
+    <>
+      <button className="btn btn-ghost btn-small reset-scores" onClick={() => setOpen(true)}>
+        {t('resetScores')}
+      </button>
+      <Confirm
+        open={open}
+        title={t('resetConfirmTitle')}
+        body={t('resetConfirmBody')}
+        action={t('resetConfirmAction')}
+        onClose={() => setOpen(false)}
+        onConfirm={() => send({ t: 'resetScores' })}
+      />
+    </>
   )
 }
 

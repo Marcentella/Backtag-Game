@@ -50,6 +50,8 @@ export type RoomState = {
   missLimit: number
   /** Wrong guesses by the current turn holder this turn. */
   turnMisses: number
+  /** Token -> id of players who left, so coming back restores their id and with it their points. */
+  left: Record<string, string>
 }
 
 export const PRESETS = ['simple', 'podium', 'race'] as const
@@ -212,6 +214,7 @@ export class Game {
     s.passOnMiss ??= true
     s.missLimit ??= 1
     s.turnMisses ??= 0
+    s.left ??= {}
   }
 
   takeDropped(): string[] {
@@ -241,7 +244,7 @@ export class Game {
     return new Game({
       code, phase: 'lobby', hostId: null, players: [], picks: {}, cards: {}, winners: [],
       turn: null, vote: null, queue: [], result: null, seq: 0, round: 0, lastActivity: now, uploads: {},
-      hostAwaySince: null, gaveUp: [], dealt: 0, history: [], scoring: 'simple', notice: null, passOnMiss: true, missLimit: 1, turnMisses: 0,
+      hostAwaySince: null, gaveUp: [], dealt: 0, history: [], scoring: 'simple', notice: null, passOnMiss: true, missLimit: 1, turnMisses: 0, left: {},
     })
   }
 
@@ -267,7 +270,8 @@ export class Game {
     }
     if (this.s.players.length >= MAX_PLAYERS) return { error: 'full' }
     // Late joiners watch until the next round.
-    const p: Player = { id: newId(), token, name: nick, avatar, connected: true, spectator: this.s.phase !== 'lobby' }
+    const p: Player = { id: this.s.left[token] ?? newId(), token, name: nick, avatar, connected: true, spectator: this.s.phase !== 'lobby' }
+    delete this.s.left[token]
     this.s.players.push(p)
     this.fixHost(now)
     this.check(now)
@@ -576,6 +580,8 @@ export class Game {
 
   private remove(id: string, now: number) {
     const s = this.s
+    const gone = this.player(id)
+    if (gone) s.left[gone.token] = id
     s.players = s.players.filter(p => p.id !== id)
     delete s.picks[id]
     delete s.cards[id] // the character they held leaves with them; nobody else's card changes

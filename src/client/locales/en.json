@@ -176,7 +176,7 @@
   "sourcesCredit": "Suggestions from {sources}.",
   "seeOn": "See them on {site}",
   "addPicture": "Upload a picture",
-  "pasteLink": "Paste a link",
+  "pasteLink": "Paste image/link",
   "linkPlaceholder": "Image link (https://…)",
   "useLink": "Use link",
   "addingPicture": "Adding the picture…",
@@ -213,7 +213,6 @@
   "noticeScoring": "{name} changed scoring to {preset}.",
   "noticeReset": "{name} reset the scores.",
   "resetScores": "Reset scores",
-  "resetScoresConfirm": "Tap again to reset",
   "takeBack": "Take back my guess",
   "noticeRetract": "{name} took back their guess.",
   "searching": "Searching…",
@@ -226,5 +225,16 @@
   "dealNow": {
     "one": "Start without them (1 sits this round out)",
     "other": "Start without them ({count} sit this round out)"
-  }
+  },
+  "cancel": "Cancel",
+  "leaveConfirmTitle": "Leave the room?",
+  "leaveConfirmBody": "If you come back, your points will still be here. Leaving mid-round drops you from this round.",
+  "leaveConfirmAction": "Leave",
+  "resetConfirmTitle": "Reset scores?",
+  "resetConfirmBody": "Everyone’s points go back to zero. This can’t be undone.",
+  "resetConfirmAction": "Reset",
+  "pasteClipboard": "Paste",
+  "pictureErr_clipboard": "Nothing to paste. Copy a picture or its link first.",
+  "notes": "My notes",
+  "notesPlaceholder": "Am I real? Yes\nAm I an animal? No…"
 }

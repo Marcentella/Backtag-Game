@@ -906,6 +906,17 @@ dialog .maker-foot {
   overflow: hidden;
   overscroll-behavior: none;
 }
+/* ponytail: a tall top tag (picture, two-line name, big font) on a short phone can reach the header;
+   this keeps its buttons tappable on top of it. Real fix: lay the ring out around the tags' actual size. */
+.screen-table .gamebar {
+  position: relative;
+  z-index: 3;
+}
+.scores-btn {
+  position: absolute;
+  right: 0;
+  top: calc(100% - 8px);
+}
 .code-chip {
   display: inline-flex;
   align-items: center;
@@ -1026,14 +1037,34 @@ dialog .maker-foot {
   opacity: 0.4;
 }
 .seat-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   height: 18px;
   max-width: 100%;
   font-size: 13.5px;
   font-weight: 700;
   line-height: 18px;
+  white-space: nowrap;
+}
+.seat-name-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.seat-score {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 .badge {
   position: absolute;
@@ -1067,12 +1098,61 @@ dialog .maker-foot {
   }
 }
 
+/* Your notepad, held beside your avatar. Positioned from the seat's anchor (the avatar's centre). */
+.notepad-btn {
+  position: absolute;
+  left: 30px;
+  top: -34px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  rotate: 8deg;
+  transition: transform 140ms var(--ease-out);
+}
+.notepad-btn:active {
+  transform: scale(0.92);
+}
+.notepad-btn:not([data-filled]) .notepad-lines {
+  opacity: 0.25;
+}
+.table[data-layout='grid'] .seat {
+  position: relative;
+}
+.table[data-layout='grid'] .notepad-btn {
+  left: auto;
+  right: -6px;
+  top: auto;
+  bottom: 18px;
+}
+.notepad {
+  width: 100%;
+  min-height: 40dvh;
+  padding: 2px 16px;
+  border: 2px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: #fff8d6 repeating-linear-gradient(transparent 0 31px, rgb(26 33 64 / 0.12) 31px 32px);
+  background-attachment: local;
+  color: var(--ink);
+  font: 500 18px/32px var(--font-hand);
+  resize: vertical;
+}
+.notepad:focus {
+  outline: none;
+  border-color: var(--ink);
+}
+
 /* The middle of the table: prompts and results. */
 .center {
   position: absolute;
   left: 50%;
   top: 53%;
-  width: min(41cqw, 240px);
+  width: min(var(--cw), 320px); /* set in Room.tsx from where the seats are */
   translate: -50% -50%;
   z-index: 2;
 }
@@ -1535,8 +1615,14 @@ dialog .maker-foot {
 .actions-main > :only-child {
   grid-column: 1 / -1;
 }
-.give-up {
-  justify-self: center;
+.actions-sub {
+  display: flex;
+  justify-content: center;
+}
+.actions-sub:has(> :nth-child(2)) {
+  justify-content: space-between;
+}
+.actions-sub .btn {
   min-height: 40px;
   font-size: 14px;
 }
@@ -1748,10 +1834,6 @@ button.scoring-chip:active {
 }
 .reset-scores {
   justify-self: center;
-}
-.reset-scores[data-armed] {
-  background: var(--mark);
-  color: var(--ink);
 }
 .toast {
   position: fixed;
