@@ -235,8 +235,7 @@
   "notes": "Mis notas",
   "notesPlaceholder": "¿Soy real? Sí\n¿Soy un animal? No…",
   "turnGuess": "Adivinar solo en tu turno",
-  "turnGuessDesc": "¿Ya lo sabes? Levanta la mano y dilo en tu turno.",
-  "raiseHand": "Levantar la mano",
-  "lowerHand": "Bajar la mano",
+  "turnGuessDesc": "Fuera de tu turno, «¡Ya lo sé!» solo levanta la mano. Lo dices en tu turno.",
+  "lowerHand": "Mejor no",
   "handRaised": "mano levantada"
 }

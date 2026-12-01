@@ -564,6 +564,7 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
   const voteOnMe = view.vote?.kind === 'guess' && view.vote.subject === view.me
   const notMyTurn = view.turnGuess && !!view.turn && view.turn !== view.me
   const handUp = view.raised.includes(view.me)
+  const myHand = <Hand color={COLORS[me.avatar[0]] ?? COLORS[0]} size={26} />
   const name = (id: string) => view.players.find(p => p.id === id)?.name ?? '?'
 
   // Two-tap confirmations disarm themselves after 3 s.
@@ -665,13 +666,14 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
                   {t('takeBack')}
                 </button>
               ) : notMyTurn && !voteOnMe ? (
-                // Off-turn you can't call it yet, but you can let everyone know you know (or bluff it).
-                <button className="btn btn-secondary btn-guess" aria-pressed={handUp} onClick={() => send({ t: 'raise', on: !handUp })}>
-                  <Hand color={COLORS[me.avatar[0]] ?? COLORS[0]} size={26} />
-                  {handUp ? t('lowerHand') : t('raiseHand')}
+                // Same "I know!" button: off-turn it only raises your finger for everyone to see (or bluff); you call it on your turn.
+                <button className={`btn ${handUp ? 'btn-secondary' : 'btn-primary'} btn-guess`} aria-pressed={handUp} onClick={() => send({ t: 'raise', on: !handUp })}>
+                  {myHand}
+                  {handUp ? t('lowerHand') : t('guess')}
                 </button>
               ) : (
                 <button className="btn btn-primary btn-guess" disabled={voteOnMe} onClick={() => send({ t: 'guess' })}>
+                  {!voteOnMe && myHand}
                   {voteOnMe ? t('guessPending') : t('guess')}
                 </button>
               )
@@ -748,7 +750,7 @@ function Seat({ p, view, style, onOpen }: { p: P; view: View; style?: CSSPropert
         <Tag card={card} mine={mine} />
         <span className="seat-avatar">
           <Avatar a={p.avatar} size={56} />
-          {raised && <Hand color={COLORS[p.avatar[0]] ?? COLORS[0]} size={34} className="seat-hand" />}
+          {raised && <Hand color={COLORS[p.avatar[0]] ?? COLORS[0]} size={30} className="seat-hand" />}
           {place > 0 && <Medal place={place} />}
           {gaveUp && <span className="badge badge-gaveup" aria-hidden="true">{t('gaveUpBadge')}</span>}
           {turn && <span className="badge badge-turn" aria-hidden="true">{t('turnBadge')}</span>}
@@ -768,12 +770,16 @@ function Seat({ p, view, style, onOpen }: { p: P; view: View; style?: CSSPropert
 /** A pointing-up hand (☝) in the player's own colour: "I know who I am!" */
 function Hand({ color, size, className }: { color: string; size: number; className?: string }) {
   return (
-    <svg className={className} width={size * 0.7} height={size} viewBox="0 0 24 34" aria-hidden="true">
-      <g fill={color} stroke="var(--ink)" strokeWidth="2" strokeLinejoin="round">
-        <rect x="7" y="1.5" width="6.5" height="22" rx="3.25" />
-        <rect x="3.5" y="16" width="17.5" height="16.5" rx="6" />
+    <svg className={className} width={(size * 19) / 27} height={size} viewBox="6 1.5 19 27" aria-hidden="true">
+      <g fill={color} stroke="var(--ink)" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M8.6 14V21.5c0 2.2 1.4 3.6 2 6h8.7v-3l1.8-2.2L23.2 18c.4-1.6-.4-3-1.9-3.4L8.6 13.4z" />
+        <rect x="8.6" y="11" width="3.4" height="7.2" rx="1.7" />
+        <rect x="12" y="10.2" width="3.1" height="7.6" rx="1.55" />
+        <rect x="15.1" y="9.4" width="2.9" height="7.8" rx="1.45" />
+        <rect x="18" y="3" width="3.6" height="13.6" rx="1.8" />
+        <path d="M15.8 15.8c0-1.1 1-1.8 2-1.5l4.5 1.3c1 .3 1.4 1.3 1.1 2.3l-.5 1.4c-1.5.3-3.2 0-4.6-.5l-1.4-.6c-.8-.5-1.1-1.4-1.1-2.4z" />
+        <path d="M19.2 18.4c-2.6.9-4.2 3-3.9 5.4" fill="none" />
       </g>
-      <path d="M13.5 21h4.5 M13.5 26h4.5 M3.5 24.5c3 .3 6.5-.6 8.5-2.5" fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinecap="round" />
     </svg>
   )
 }

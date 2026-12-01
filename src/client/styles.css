@@ -1083,12 +1083,18 @@ dialog .maker-foot {
   color: var(--mark);
 }
 .seat-hand {
+  /* Right beside the face, "um, actually" style; clear of the turn badge below it. */
   position: absolute;
-  left: -10px;
-  top: -12px;
-  rotate: -10deg;
+  left: calc(100% - 10px);
+  top: 8px;
   transform-origin: 50% 100%;
   animation: hand-up 520ms var(--ease-out);
+}
+/* Your own seat keeps its notepad on the right, so your hand goes up on the left. */
+.seat:has(.notepad-btn) .seat-hand {
+  left: auto;
+  right: calc(100% - 10px);
+  scale: -1 1;
 }
 @keyframes hand-up {
   0% {
