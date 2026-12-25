@@ -1,261 +1,231 @@
 import { memo } from 'react'
 import { ACCESSORIES, COLORS, type Accessory, type Avatar as AvatarData } from '../shared/avatar'
 
+// Pixel art. Everything is drawn as text sprites (one letter = one pixel, '.' = empty) onto a small
+// grid, then turned into SVG paths, so it stays sharp at any size. Sizes that are multiples of GRID look best.
+
+export const GRID = 28
+
 const INK = '#1A2140'
-const PINK = '#FF8FA8'
-const GOLD = '#FFC93C'
-
-// Where the top of the head sits for each body, so hats and ears land on it.
-const HEAD_TOP = [33, 36, 25, 30]
-const HEAD_HALF = [36, 36, 31, 35] // half-width at ear height
-
-function Body({ kind, color }: { kind: number; color: string }) {
-  const shade = 'rgba(26,33,64,.13)'
-  switch (kind) {
-    case 1:
-      return (
-        <g>
-          <rect x="23" y="36" width="74" height="72" rx="28" fill={color} />
-          <path d="M23 80 v0 a28 28 0 0 0 28 28 h18 a28 28 0 0 0 28-28 v-4 c-10 14 -64 14 -74 0z" fill={shade} />
-        </g>
-      )
-    case 2:
-      return (
-        <g>
-          <ellipse cx="60" cy="68" rx="31" ry="43" fill={color} />
-          <path d="M29.6 76 a31 43 0 0 0 60.8 0 c-12 16 -48.8 16 -60.8 0z" fill={shade} />
-        </g>
-      )
-    case 3:
-      return (
-        <g>
-          <path d="M25 66 a35 36 0 0 1 70 0 v38 l-8.75-7 -8.75 7 -8.75-7 -8.75 7 -8.75-7 -8.75 7 -8.75-7 -8.75 7z" fill={color} />
-          <path d="M25 92 c12 8 58 8 70 0 v12 l-8.75-7 -8.75 7 -8.75-7 -8.75 7 -8.75-7 -8.75 7 -8.75-7 -8.75 7z" fill={shade} />
-        </g>
-      )
-    default:
-      return (
-        <g>
-          <circle cx="60" cy="70" r="37" fill={color} />
-          <path d="M23.4 74 a37 37 0 0 0 73.2 0 c-14 16 -59.2 16 -73.2 0z" fill={shade} />
-        </g>
-      )
-  }
+const PALETTE: Record<string, string> = {
+  k: INK, w: '#FFFFFF',
+  p: '#FF8FA8', // pink: tongue, inner ears, blush
+  y: '#FFC93C', Y: '#D98E12', // gold
+  r: '#E8403A', R: '#A81F2C', // red
+  u: '#3D63F5', U: '#2440B8', // blue
+  b: '#7A5235', B: '#55351F', // brown
+  n: '#3A4570', N: '#66729F', // felt
+  q: '#FF4F8B', Q: '#B91F5A', // ribbon
+  e: '#FFF8D6', // paper
 }
 
-function Eyes({ kind }: { kind: number }) {
-  const L = 47
-  const R = 73
-  const Y = 64
-  const s = { stroke: INK, strokeWidth: 3.6, strokeLinecap: 'round' as const, fill: 'none' }
-  switch (kind) {
-    case 1:
-      return (
-        <g>
-          {[L, R].map(x => (
-            <g key={x}>
-              <circle cx={x} cy={Y} r="9" fill="#fff" />
-              <circle cx={x + 1} cy={Y + 2} r="4.6" fill={INK} />
-              <circle cx={x + 2.6} cy={Y} r="1.5" fill="#fff" />
-            </g>
-          ))}
-        </g>
-      )
-    case 2: // sleepy
-      return (
-        <g {...s}>
-          <path d={`M${L - 6} ${Y} q6 5 12 0`} />
-          <path d={`M${R - 6} ${Y} q6 5 12 0`} />
-        </g>
-      )
-    case 3: // happy
-      return (
-        <g {...s}>
-          <path d={`M${L - 6} ${Y + 2} q6 -8 12 0`} />
-          <path d={`M${R - 6} ${Y + 2} q6 -8 12 0`} />
-        </g>
-      )
-    case 4: // wink
-      return (
-        <g>
-          <circle cx={L} cy={Y} r="4.8" fill={INK} />
-          <path d={`M${R - 6} ${Y + 1} q6 -7 12 0`} {...s} />
-        </g>
-      )
-    case 5: // side-eye
-      return (
-        <g>
-          {[L, R].map(x => (
-            <g key={x}>
-              <ellipse cx={x} cy={Y} rx="8.5" ry="7" fill="#fff" />
-              <circle cx={x + 4} cy={Y + 1} r="3.8" fill={INK} />
-            </g>
-          ))}
-          <path d={`M${L - 8} ${Y - 10} l13 2 M${R - 5} ${Y - 8} l13 -2`} {...s} strokeWidth={3} />
-        </g>
-      )
-    default:
-      return (
-        <g fill={INK}>
-          <circle cx={L} cy={Y} r="5" />
-          <circle cx={R} cy={Y} r="5" />
-        </g>
-      )
+/** Mix two #rrggbb colours: t = 0 gives a, 1 gives b. */
+function mix(a: string, b: string, t: number) {
+  const ch = (s: string, i: number) => parseInt(s.slice(i, i + 2), 16)
+  return `#${[1, 3, 5].map(i => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * t).toString(16).padStart(2, '0')).join('')}`
+}
+/** c = the player's colour, h = its highlight, s = its shadow. */
+const tones = (c: string) => ({ ...PALETTE, c, h: mix(c, '#FFFFFF', 0.45), s: mix(c, INK, 0.28) })
+
+type Canvas = string[][]
+const canvas = (w: number, h: number): Canvas => Array.from({ length: h }, () => Array<string>(w).fill('.'))
+
+/** Draw a sprite. With `outline`, every empty pixel touching it (not diagonally) becomes ink first. */
+function stamp(cv: Canvas, rows: string[], x: number, y: number, outline = true) {
+  const put = (px: number, py: number, v: string) => {
+    if (cv[py]?.[px] !== undefined) cv[py][px] = v
   }
+  const each = (f: (px: number, py: number, v: string) => void) =>
+    rows.forEach((row, j) => [...row].forEach((v, i) => v !== '.' && f(x + i, y + j, v)))
+  if (outline) each((px, py) => [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => put(px + dx, py + dy, 'k')))
+  each(put)
+}
+/** A sprite and its mirror image on the other side of the head. */
+function pair(cv: Canvas, rows: string[], x: number, y: number, outline = true) {
+  stamp(cv, rows, x, y, outline)
+  stamp(cv, rows.map(r => [...r].reverse().join('')), GRID - x - rows[0].length, y, outline)
 }
 
-function Mouth({ kind }: { kind: number }) {
-  const s = { stroke: INK, strokeWidth: 3.6, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' }
-  switch (kind) {
-    case 1: // grin
-      return (
-        <g>
-          <path d="M48 79 h24 a12 12 0 0 1 -24 0z" fill={INK} />
-          <path d="M53 86.5 a7 5 0 0 1 14 0 a12 12 0 0 1 -14 0z" fill={PINK} />
-        </g>
-      )
-    case 2: // o
-      return <ellipse cx="60" cy="84" rx="5" ry="6" fill={INK} />
-    case 3: // flat
-      return <path d="M52 83 h16" {...s} />
-    case 4: // tongue
-      return (
-        <g>
-          <path d="M60 85 v4 a5 5 0 0 0 10 0 v-6z" fill={PINK} stroke={INK} strokeWidth="2.4" />
-          <path d="M49 80 q11 9 22 0" {...s} />
-        </g>
-      )
-    case 5: // cat
-      return <path d="M50 81 q5 6 10 0 q5 6 10 0" {...s} />
-    default:
-      return <path d="M50 80 q10 9 20 0" {...s} />
-  }
+function paths(cv: Canvas) {
+  const out: Record<string, string> = {}
+  cv.forEach((row, y) => {
+    for (let x = 0; x < row.length; ) {
+      let end = x + 1
+      while (row[end] === row[x]) end++
+      if (row[x] !== '.') out[row[x]] = `${out[row[x]] ?? ''}M${x} ${y}h${end - x}v1h${x - end}z`
+      x = end
+    }
+  })
+  return Object.entries(out)
 }
 
-/** Ears, horns: drawn before the body so the head overlaps their base. */
-function Behind({ has, body, color }: { has: (a: Accessory) => boolean; body: number; color: string }) {
-  const top = HEAD_TOP[body]
-  const half = HEAD_HALF[body]
-  return (
-    <g>
-      {has('bunny') && (
-        <g>
-          {[-1, 1].map(d => (
-            <g key={d} transform={`rotate(${d * 10} ${60 + d * 15} ${top + 10})`}>
-              <ellipse cx={60 + d * 15} cy={top - 14} rx="9.5" ry="24" fill={color} />
-              <ellipse cx={60 + d * 15} cy={top - 12} rx="4.5" ry="17" fill={PINK} />
-            </g>
-          ))}
-        </g>
-      )}
-      {has('cat') && (
-        <g strokeLinejoin="round">
-          <path d={`M${60 - half + 4} ${top + 16} L${60 - half + 6} ${top - 10} L${60 - 8} ${top + 4}z`} fill={color} stroke={color} strokeWidth="5" />
-          <path d={`M${60 + half - 4} ${top + 16} L${60 + half - 6} ${top - 10} L${60 + 8} ${top + 4}z`} fill={color} stroke={color} strokeWidth="5" />
-          <path d={`M${60 - half + 9} ${top + 9} L${60 - half + 9} ${top - 3} L${60 - 13} ${top + 5}z`} fill={PINK} />
-          <path d={`M${60 + half - 9} ${top + 9} L${60 + half - 9} ${top - 3} L${60 + 13} ${top + 5}z`} fill={PINK} />
-        </g>
-      )}
-      {has('horns') && (
-        <g fill="#E8403A">
-          <path d={`M${60 - 20} ${top + 9} q-12 -8 -10 -24 q8 10 20 14z`} />
-          <path d={`M${60 + 20} ${top + 9} q12 -8 10 -24 q-8 10 -20 14z`} />
-        </g>
-      )}
-      {has('antennae') && (
-        <g stroke={INK} strokeWidth="3" strokeLinecap="round" fill="none">
-          <path d={`M54 ${top + 4} q-6 -14 -14 -20`} />
-          <path d={`M66 ${top + 4} q6 -14 14 -20`} />
-          <circle cx="40" cy={top - 17} r="5" fill={GOLD} stroke="none" />
-          <circle cx="80" cy={top - 17} r="5" fill={GOLD} stroke="none" />
-        </g>
-      )}
-    </g>
+// ---------- bodies ----------
+
+const row = (half: number) => 'c'.repeat(half * 2)
+const BODIES: { top: number; half: number; rows: string[] }[] = [
+  { top: 9, half: 9, rows: [4, 6, 7, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 8, 8, 7, 6, 4].map(row) }, // ball
+  { top: 10, half: 9, rows: [6, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 8, 8, 6].map(row) }, // block
+  { top: 7, half: 8, rows: [3, 5, 6, 6, 7, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 7, 7, 6, 5, 3].map(row) }, // egg
+  { top: 8, half: 9, rows: [...[4, 6, 7, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9].map(row), 'cccc..cccccc..cccc', '.cc....cccc....cc.'] }, // ghost
+]
+
+/** Lit from the top left: a shadow band hugs the right and bottom edges, with a glint on the forehead. */
+function shaded({ rows }: (typeof BODIES)[number]): string[] {
+  const g = rows.map(r => {
+    const pad = (18 - r.length) / 2
+    return [...'.'.repeat(pad) + r + '.'.repeat(pad)]
+  })
+  const solid = (x: number, y: number) => (g[y]?.[x] ?? '.') !== '.'
+  return g.map((r, y) =>
+    r.map((v, x) => {
+      if (v === '.') return v
+      if (!solid(x + 2, y) || !solid(x + 1, y + 2)) return 's'
+      const left = r.indexOf('c')
+      return (y === 2 && x >= left + 1 && x <= left + 3) || (y > 2 && y < 5 && x === left + 1) ? 'h' : v
+    }).join(''),
   )
 }
 
-/** Things worn on or over the head and face. */
-function Front({ has, body }: { has: (a: Accessory) => boolean; body: number }) {
-  const top = HEAD_TOP[body]
-  const half = HEAD_HALF[body]
-  return (
-    <g>
-      {has('puppy') && (
-        <g fill="#7A5235">
-          <path d={`M${60 - half + 6} ${top + 8} q-14 6 -12 30 q2 8 9 4 q6 -14 12 -28z`} />
-          <path d={`M${60 + half - 6} ${top + 8} q14 6 12 30 q-2 8 -9 4 q-6 -14 -12 -28z`} />
-        </g>
-      )}
-      {has('blush') && (
-        <g fill={PINK} opacity=".75">
-          <ellipse cx="38" cy="76" rx="6.5" ry="4" />
-          <ellipse cx="82" cy="76" rx="6.5" ry="4" />
-        </g>
-      )}
-      {has('glasses') && (
-        <g fill="rgba(255,255,255,.25)" stroke={INK} strokeWidth="3">
-          <circle cx="47" cy="64" r="11" />
-          <circle cx="73" cy="64" r="11" />
-          <path d="M58 63 q2 -2 4 0" fill="none" />
-        </g>
-      )}
-      {has('shades') && (
-        <g fill={INK}>
-          <path d="M34 58 h22 a2 2 0 0 1 2 2 q0 12 -12 12 q-12 0 -12 -12z" />
-          <path d="M62 58 h22 a2 2 0 0 1 2 2 q0 12 -12 12 q-12 0 -12 -12z" />
-          <rect x="54" y="58" width="12" height="3" />
-          <path d="M39 61 l5 0" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity=".7" />
-        </g>
-      )}
-      {has('mustache') && <path d="M60 77 c-4 -5 -14 -6 -20 2 c8 -2 12 4 20 1 c8 3 12 -3 20 -1 c-6 -8 -16 -7 -20 -2z" fill="#5A3A24" />}
-      {has('halo') && <ellipse cx="60" cy={top - 11} rx="21" ry="6" fill="none" stroke={GOLD} strokeWidth="4.5" />}
-      {has('partyhat') && (
-        <g>
-          <path d={`M44 ${top + 6} L60 ${top - 30} L76 ${top + 6}z`} fill="#3D63F5" />
-          <path d={`M50.5 ${top - 8} L69.5 ${top - 8} L72.5 ${top - 1} L47.5 ${top - 1}z M55.5 ${top - 19} L64.5 ${top - 19} L66.5 ${top - 14} L53.5 ${top - 14}z`} fill={GOLD} />
-          <circle cx="60" cy={top - 31} r="5" fill="#FF6B4A" />
-        </g>
-      )}
-      {has('tophat') && (
-        <g>
-          <rect x="35" y={top - 2} width="50" height="7" rx="3.5" fill={INK} />
-          <rect x="43" y={top - 30} width="34" height="30" rx="3" fill={INK} />
-          <rect x="43" y={top - 9} width="34" height="5" fill="#E8403A" />
-        </g>
-      )}
-      {has('crown') && (
-        <path d={`M42 ${top + 4} L40 ${top - 16} L50 ${top - 6} L60 ${top - 20} L70 ${top - 6} L80 ${top - 16} L78 ${top + 4}z`} fill={GOLD} stroke="#E0A419" strokeWidth="2" strokeLinejoin="round" />
-      )}
-      {has('bow') && (
-        <g transform={`translate(${60 + half - 14} ${top + 4}) rotate(18)`}>
-          <path d="M0 0 L-14 -9 Q-17 0 -14 9z M0 0 L14 -9 Q17 0 14 9z" fill="#FF4F8B" />
-          <circle r="4.5" fill="#E8336F" />
-        </g>
-      )}
-    </g>
-  )
+// ---------- faces ----------
+
+const EYES = [
+  ['..............', '...kw....kw...', '...kk....kk...', '...kk....kk...'],
+  ['...ww....ww...', '..wwww..wwww..', '..wkkw..wkkw..', '..wkkw..wkkw..', '...ww....ww...'],
+  ['..............', '..............', '..k..k..k..k..', '...kk....kk...'], // sleepy
+  ['..............', '...kk....kk...', '..k..k..k..k..'], // happy
+  ['..............', '...kw....kk...', '...kk...k..k..', '...kk.........'], // wink
+  ['..............', '..kkkk..kkkk..', '..wwkk..wwkk..', '..wwkk..wwkk..'], // side-eye
+]
+const MOUTHS = [
+  ['..k....k..', '...kkkk...'],
+  ['..kkkkkk..', '..kwwwwk..', '...kppk...'], // grin
+  ['....kk....', '...kppk...', '....kk....'], // o
+  ['..........', '..kkkkkk..'], // flat
+  ['..k....k..', '...kkkk...', '.....pp...', '.....pp...'], // tongue
+  ['.k..kk..k.', '..kk..kk..'], // cat
+]
+
+// ---------- cosmetics ----------
+
+const EXTRAS: Record<Accessory, string[]> = {
+  bunny: ['.cc.', 'ccpc', 'cppc', 'cppc', 'cppc', 'cppc', 'cppc', 'cppc', 'cppc'],
+  cat: ['c.....', 'cc....', 'cpc...', 'cppc..', 'cpppc.', 'cppppc'],
+  horns: ['r....', 'rr...', 'rrr..', '.rrrr', '..rRR'],
+  antennae: ['wyy', 'yyy', 'yyY'],
+  puppy: ['..bbb', '.bbbb', 'bbbbb', 'bbbbB', 'bbbB.', 'bbbB.', 'bbBB.', '.BB..'],
+  blush: ['ppp', '.pp'],
+  glasses: ['..kkkk..kkkk..', '.kw...kkw...k.', '.k....kk....k.', 'kk....kk....kk', '.k....kk....k.', '.k....kk....k.', '..kkkk..kkkk..'],
+  shades: ['kkkkkkkkkkkkkk', '.kwwkkkkwwkkk.', '.kkwwkkkkwwkk.', '.kkkkk..kkkkk.', '..kkk....kkk..'],
+  mustache: ['b..bbbb..b', 'bbbbbbbbbb', '.BBB..BBB.'],
+  halo: ['..wyyyyyyy..', 'yy........yY', '..yyyyyyYY..'],
+  partyhat: ['....rr....', '....rR....', '....uU....', '...uuuU...', '...yyyY...', '..uuuuUU..', '..uuuuUU..', '.yyyyyyYY.', '.uuuuuuUU.'],
+  tophat: ['..nNnnnnnnnn..', '..nNnnnnnnnn..', '..nNnnnnnnnn..', '..nNnnnnnnnn..', '..rrrrrrrrRR..', 'nNNnnnnnnnnnnn'],
+  crown: ['y....yy....Y', 'yy..wyyy..yY', 'wyyyyyyyyyyY', 'yyryyuuyyryY', 'YYYYYYYYYYYY'],
+  bow: ['qq...qq', 'qqqQqqq', 'qqqQqqQ', 'qQ...QQ'],
+}
+
+export function drawAvatar([, body, eyes, mouth, mask]: AvatarData): Canvas {
+  const cv = canvas(GRID, GRID)
+  const has = (x: Accessory) => (mask & (1 << ACCESSORIES.indexOf(x))) !== 0
+  const shape = BODIES[body] ?? BODIES[0]
+  const { top, half } = shape
+  const above = (n: number) => Math.max(1, top - n) // tall things sink into the head rather than leave the grid
+
+  // Behind the head, which overlaps their base.
+  if (has('bunny')) pair(cv, EXTRAS.bunny, 8, above(7))
+  if (has('cat')) pair(cv, EXTRAS.cat, 14 - half, top - 3)
+  if (has('horns')) pair(cv, EXTRAS.horns, 6, top - 3)
+  if (has('antennae')) {
+    pair(cv, ['k...', '.k..', '.k..', '..k.', '..k.'], 9, top - 4, false)
+    pair(cv, EXTRAS.antennae, 7, above(7))
+  }
+  stamp(cv, shaded(shape), 5, top)
+  if (!has('shades')) stamp(cv, EYES[eyes] ?? EYES[0], 7, 14, false)
+  stamp(cv, MOUTHS[mouth] ?? MOUTHS[0], 9, 20, false)
+
+  // Worn on the head and face.
+  if (has('puppy')) pair(cv, EXTRAS.puppy, 12 - half, top + 2)
+  if (has('blush')) pair(cv, EXTRAS.blush, 7, 19, false)
+  if (has('glasses')) stamp(cv, EXTRAS.glasses, 7, 13, false)
+  if (has('shades')) stamp(cv, EXTRAS.shades, 7, 14, false)
+  if (has('mustache')) stamp(cv, EXTRAS.mustache, 9, 18, false)
+  if (has('halo')) stamp(cv, EXTRAS.halo, 8, above(6))
+  if (has('partyhat')) stamp(cv, EXTRAS.partyhat, 9, above(8))
+  if (has('tophat')) stamp(cv, EXTRAS.tophat, 7, above(5))
+  if (has('crown')) stamp(cv, EXTRAS.crown, 8, above(4))
+  if (has('bow')) stamp(cv, EXTRAS.bow, 7 + half, top - 1)
+  return cv
 }
 
 /** `face` crops to the eyes and mouth, for the face pickers. */
-export const Avatar = memo(function Avatar({ a, size = 64, label, className, face }: { a: AvatarData; size?: number; label?: string; className?: string; face?: boolean }) {
-  const [c, body, eyes, mouth, mask] = a
-  const color = COLORS[c] ?? COLORS[0]
-  const has = (x: Accessory) => (mask & (1 << ACCESSORIES.indexOf(x))) !== 0
+export const Avatar = memo(function Avatar({ a, size = 56, label, className, face }: { a: AvatarData; size?: number; label?: string; className?: string; face?: boolean }) {
+  const fill = tones(COLORS[a[0]] ?? COLORS[0]) as Record<string, string>
   return (
     <svg
       className={className}
-      viewBox={face ? '26 46 68 50' : '0 -8 120 124'}
+      viewBox={face ? '6 13 16 12' : `0 0 ${GRID} ${GRID}`}
       width={size}
-      height={face ? Math.round((size * 50) / 68) : size}
+      height={face ? (size * 12) / 16 : size}
+      shapeRendering="crispEdges"
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
-      <Behind has={has} body={body} color={color} />
-      <Body kind={body} color={color} />
-      <Eyes kind={eyes} />
-      <Mouth kind={mouth} />
-      <Front has={has} body={body} />
+      {paths(drawAvatar(a)).map(([k, d]) => <path key={k} d={d} fill={fill[k]} />)}
     </svg>
   )
 })
+
+// ---------- small props in the same style ----------
+
+// The finger stands at the hand's edge with the thumb folded across: anywhere nearer the middle reads as a rude gesture.
+const HAND = [
+  'hcc........',
+  'hcc........',
+  'hcc........',
+  'hcc........',
+  'hcckcc.....',
+  'hcckcckcc..',
+  'hcckcckcckc',
+  'hcckcckcckc',
+  'hckkkkkcccs',
+  'hkccccckccs',
+  'cckkkkkccss',
+  '.cccccccss.',
+  '..cccccss..',
+]
+const NOTEPAD = [
+  '.k..k..k..k...',
+  'rkrrkrrkrrk...',
+  'rrrrrrrrrrR...',
+  'eeeeeeeeeee.qq',
+  'eeeeeeeeeeeyyq',
+  'elllllleeeyyY.',
+  'eeeeeeeeeyyY..',
+  'ellllleeyyYe..',
+  'eeeeeeewyYee..',
+  'ellllleknwee..',
+  'eeeeeeeeeee...',
+  'eeeeeeeeeee...',
+]
+
+function Sprite({ rows, color, height, className }: { rows: string[]; color?: string; height: number; className?: string }) {
+  const w = rows[0].length + 2
+  const h = rows.length + 2
+  const cv = canvas(w, h)
+  stamp(cv, rows, 1, 1)
+  const fill = tones(color ?? INK) as Record<string, string>
+  return (
+    <svg className={className} width={(height * w) / h} height={height} viewBox={`0 0 ${w} ${h}`} shapeRendering="crispEdges" aria-hidden="true">
+      {paths(cv).map(([k, d]) => <path key={k} d={d} fill={fill[k]} />)}
+    </svg>
+  )
+}
+
+/** A pointing-up hand (☝) in the player's own colour: "I know who I am!" */
+export const Hand = (p: { color: string; className?: string }) => <Sprite rows={HAND} height={28} {...p} />
+
+/** Ruled lines go dark once something is written. */
+export const NotepadSprite = ({ filled }: { filled: boolean }) => (
+  <Sprite height={30} rows={NOTEPAD.map(r => r.replace(/l/g, filled ? 'k' : 'e'))} />
+)

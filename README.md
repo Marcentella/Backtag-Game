@@ -78,7 +78,7 @@ Data model (server): `Room { phase, hostId, players[] (seat order), picks{player
 ## Decisions to review
 
 1. **Cloudflare Durable Objects** rather than PartyKit or Supabase. PartyKit now runs on the same Durable Objects, so using them directly removes a dependency. Supabase Realtime would need its own authority anyway to hide each player's card.
-2. **Late joiners spectate.** They see the table, including everyone's characters since they hold none, and join the next round when anyone taps "Play again".
+2. **Late joiners spectate.** They see the table with every character hidden (the server never sends them one before the reveal), so nobody can leave their seat or open a second browser to peek. They join the next round when anyone taps "Play again".
 3. **The host keeps the role for `HOST_GRACE_MS` (45 s) while offline,** so a locked phone or a reload doesn't cost them the role. After that, it moves to the first online player; the room's alarm wakes the server at that moment. Leaving or being removed moves it at once. During the grace period, host-only actions (start, end round, skip turn) wait for the host to come back.
 4. **An even split also times out to "no" after 12 s.** The brief only specified the timeout for "not everyone voted". Without it, a 2–2 split would hang forever.
 5. **Anyone can tap "Play again"** on the reveal screen, so the room never waits on an absent host. Only the host can start from the lobby and end a round, and ending needs two taps.

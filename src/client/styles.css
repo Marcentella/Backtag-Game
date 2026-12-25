@@ -505,7 +505,7 @@ button {
 .swatch {
   aspect-ratio: 1;
   border: 0;
-  border-radius: 50%;
+  border-radius: 4px;
   box-shadow: inset 0 -4px 0 rgb(26 33 64 / 0.15);
   transition: transform 140ms var(--ease-out);
 }
@@ -962,6 +962,12 @@ dialog .maker-foot {
   position: relative;
   z-index: 3;
 }
+/* The smallest phones have room for the eye only (the button keeps its spoken label). */
+@media (max-width: 359px) {
+  .gamebar .cover-btn > span {
+    display: none;
+  }
+}
 .scores-btn {
   position: absolute;
   right: 0;
@@ -1215,9 +1221,6 @@ dialog .maker-foot {
 }
 .notepad-btn:active {
   transform: scale(0.92);
-}
-.notepad-btn:not([data-filled]) .notepad-lines {
-  opacity: 0.25;
 }
 .table[data-layout='grid'] .seat {
   position: relative;
@@ -1739,11 +1742,12 @@ dialog .maker-foot {
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: 50%;
+  /* A pixel coin: a disc cut in 1/8 steps. */
+  clip-path: polygon(25% 0, 75% 0, 75% 12.5%, 87.5% 12.5%, 87.5% 25%, 100% 25%, 100% 75%, 87.5% 75%, 87.5% 87.5%, 75% 87.5%, 75% 100%, 25% 100%, 25% 87.5%, 12.5% 87.5%, 12.5% 75%, 0 75%, 0 25%, 12.5% 25%, 12.5% 12.5%, 25% 12.5%);
   font: 800 13px/1 var(--font-ui);
   color: var(--ink);
   background: #f5b800;
-  box-shadow: inset 0 -2px 0 rgb(26 33 64 / 0.2), 0 0 0 2px var(--surface);
+  box-shadow: inset 0 -3px 0 rgb(26 33 64 / 0.25), inset 3px 0 0 rgb(255 255 255 / 0.35);
 }
 .medal[data-place='2'] {
   background: #c9d1dc;
@@ -1762,8 +1766,8 @@ dialog .maker-foot {
   animation: pop 300ms var(--ease-out);
 }
 .medal[data-size='lg'] {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   font-size: 16px;
 }
 .badge-gaveup {
@@ -1784,7 +1788,7 @@ dialog .maker-foot {
   place-items: center;
 }
 .reveal-row {
-  grid-template-columns: 30px auto 1fr auto auto;
+  grid-template-columns: 32px auto 1fr auto auto;
 }
 .reveal-points {
   font: 800 17px var(--font-ui);

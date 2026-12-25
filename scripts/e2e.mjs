@@ -74,8 +74,18 @@ for (const c of cs) {
   for (const f of c.frames) if (f.includes(mine) || f.includes(descOfMine)) fail(`${c.view.me} was sent its own character`)
 }
 
+// Someone who joins mid-round only watches, and is never sent a character.
+const late = client(9)
+await until(() => late.view, 'late joiner')
+if (Object.keys(late.view.cards).length !== N) fail('late joiner should see every seat')
+for (const f of late.frames) if (f.includes('Zebra-Secret') || f.includes(picPath)) fail('a spectator was sent a character')
+late.send({ t: 'leave' })
+await until(() => cs.every(c => c.view.players.length === N), 'late joiner to leave')
+
 // A guess with strict-majority early resolve: 3 voters, 2 yes decides.
 const guesser = cs[0]
+host.send({ t: 'turnGuess', on: false }) // the first turn is random; let client 0 guess regardless
+await until(() => cs.every(c => !c.view.turnGuess), 'the turn-only rule to switch off')
 guesser.send({ t: 'guess' })
 await until(() => cs.every(c => c.view.vote), 'vote to open')
 cs[1].send({ t: 'ballot', vote: cs[1].view.vote.id, choice: 'yes' })

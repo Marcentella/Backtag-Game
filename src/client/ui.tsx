@@ -13,6 +13,9 @@ const SPEAKER = 'M3 9.8A1.8 1.8 0 0 1 4.8 8h2.4l4.3-3.6a1 1 0 0 1 1.6.8v13.6a1 1
 const ICONS: Record<string, { f?: string; s?: string; w?: number }> = {
   sound: { f: SPEAKER, s: 'M16.4 9a4.2 4.2 0 0 1 0 6 M19.2 6.4a7.8 7.8 0 0 1 0 11.2' },
   mute: { f: SPEAKER, s: 'M16.5 9.5l5 5 M21.5 9.5l-5 5' },
+  // An open eye with a pupil; a closed one with lashes.
+  eye: { f: `M12 4.5c5 0 8.8 3.6 10.3 7.5-1.5 3.9-5.3 7.5-10.3 7.5S3.2 15.9 1.7 12C3.2 8.1 7 4.5 12 4.5z ${dot(12, 12, 4.6)} ${dot(12, 12, 2.4)}` },
+  eyeOff: { s: 'M2.5 9.5c2.3 3.6 5.6 5.5 9.5 5.5s7.2-1.9 9.5-5.5 M12 15v4 M6 13.6l-2 3.4 M18 13.6l2 3.4', w: 2.8 },
   dice: {
     f: `M6.5 3h11A3.5 3.5 0 0 1 21 6.5v11a3.5 3.5 0 0 1-3.5 3.5h-11A3.5 3.5 0 0 1 3 17.5v-11A3.5 3.5 0 0 1 6.5 3z ${[
       [8, 8], [16, 8], [12, 12], [8, 16], [16, 16],
@@ -41,7 +44,7 @@ const ICONS: Record<string, { f?: string; s?: string; w?: number }> = {
   // Three separate pieces (eraser, body, tip) with gaps between them.
   pencil: { f: 'M15.6 2.9a2 2 0 0 1 2.8 0l2.7 2.7a2 2 0 0 1 0 2.8l-.8.8-5.5-5.5z M14 4.8l5.2 5.2-9.6 9.6-5.2-5.2z M3.4 15.9l4.7 4.7-5.5.8z' },
 }
-export type IconName = 'sound' | 'mute' | 'dice' | 'share' | 'close' | 'check' | 'leave' | 'qr' | 'next' | 'copy' | 'image' | 'link' | 'pencil' | 'trophy' | 'flag'
+export type IconName = 'eye' | 'eyeOff' | 'sound' | 'mute' | 'dice' | 'share' | 'close' | 'check' | 'leave' | 'qr' | 'next' | 'copy' | 'image' | 'link' | 'pencil' | 'trophy' | 'flag'
 
 export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
   const { f, s, w = 2.6 } = ICONS[name]
@@ -104,7 +107,7 @@ export function Tag({ card, size = 'sm', mine, onRename }: { card?: CardView | {
     <div className="tag" data-size={size} data-state={state} data-mine={mine || undefined}>
       <div className="tag-band">{mine ? t('tagBandYou') : t('tagBand')}</div>
       <div className="tag-body">
-        {state === 'hidden' && <span className="tag-q" aria-label={t('hiddenCharacter')}>?</span>}
+        {state === 'hidden' && <span className="tag-q" role="img" aria-label={mine ? t('hiddenCharacter') : t('hiddenOther')}>?</span>}
         {state === 'swapping' && <span className="tag-swap">{t('swapping')}</span>}
         {state === 'shown' && v?.char && (
           <>

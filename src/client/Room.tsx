@@ -1,8 +1,8 @@
 import { type CSSProperties, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { encode } from 'uqr'
 import { MIN_PLAYERS, MISS_LIMIT_MAX, RESULT_SHOW_MS, RING_MAX, VOTE_TIMEOUT_MS } from '../shared/config'
-import { type Character, type ClientMsg, PRESETS, type Result, type View } from '../shared/game'
-import { Avatar } from './Avatar'
+import { type Character, type ClientMsg, coverCards, HIDDEN_CARD, PRESETS, type Result, type View } from '../shared/game'
+import { Avatar, Hand, NotepadSprite } from './Avatar'
 import { langStore, local, type MsgKey, navigate, play, type Profile, t, unlockAudio, useNow, useWakeLock } from './lib'
 import { useRoom } from './useRoom'
 import { burst, Icon, MuteToggle, Sheet, Tag, Thumb } from './ui'
@@ -26,6 +26,7 @@ export function Room({ code, profile, nav }: { code: string; profile: Profile; n
   }, [fatal])
   const toast = useNoticeToast(view)
   const [leaving, setLeaving] = useState(false)
+  const cover = useCover(code)
 
   if (fatal && fatal !== 'gone') {
     return (
@@ -71,7 +72,7 @@ export function Room({ code, profile, nav }: { code: string; profile: Profile; n
         {offline}
         {toast}
         {confirmLeave}
-        <Table view={view} send={send} code={code} onLeave={onLeave} notice={notice} />
+        <Table view={cover.on ? coverCards(view) : view} cover={cover} send={send} code={code} onLeave={onLeave} notice={notice} />
       </>
     )
   }
@@ -82,9 +83,34 @@ export function Room({ code, profile, nav }: { code: string; profile: Profile; n
       {confirmLeave}
       {nav}
       {view.phase === 'lobby' && <Lobby view={view} send={send} code={code} onLeave={onLeave} notice={notice} />}
-      {view.phase === 'pick' && <PickPhase view={view} send={send} onLeave={onLeave} />}
+      {view.phase === 'pick' && <PickPhase view={view} cover={cover} send={send} onLeave={onLeave} />}
       {view.phase === 'end' && <Reveal view={view} send={send} onLeave={onLeave} />}
     </main>
+  )
+}
+
+type Cover = { on: boolean; toggle: () => void }
+
+/** Hide/show every character on this phone. Remembered per room, so a reload doesn't uncover them. */
+function useCover(code: string): Cover {
+  const key = `hide:${code}`
+  const [on, setOn] = useState(() => local.get(key) === '1')
+  return {
+    on,
+    toggle: () => {
+      local.set(key, on ? '0' : '1')
+      setOn(!on)
+      play('tap')
+    },
+  }
+}
+
+function CoverButton({ cover }: { cover: Cover }) {
+  return (
+    <button className={`btn btn-small cover-btn ${cover.on ? 'btn-primary' : 'btn-secondary'}`} onClick={cover.toggle} aria-label={cover.on ? t('showCharacters') : t('hideCharacters')}>
+      <Icon name={cover.on ? 'eye' : 'eyeOff'} size={18} />
+      <span>{cover.on ? t('show') : t('hide')}</span>
+    </button>
   )
 }
 
@@ -464,7 +490,7 @@ function CharacterPicker({ code, initial, submitLabel, onPick }: { code: string;
   )
 }
 
-function PickPhase({ view, send, onLeave }: { view: View; send: Send; onLeave: () => void }) {
+function PickPhase({ view, cover, send, onLeave }: { view: View; cover: Cover; send: Send; onLeave: () => void }) {
   const [editing, setEditing] = useState(false)
   const active = view.players.filter(p => !p.spectator)
   const waiting = active.filter(p => !p.locked).length
@@ -478,9 +504,11 @@ function PickPhase({ view, send, onLeave }: { view: View; send: Send; onLeave: (
       <p className="screen-sub">{t('pickSub')}</p>
       {locked ? (
         <div className="locked">
-          <Tag card={{ char: view.myPick! }} size="lg" />
+          {/* Your pick is about to be someone else's secret, so it can be covered too. */}
+          <Tag card={cover.on ? HIDDEN_CARD : { char: view.myPick! }} size="lg" />
           <p className="locked-note">{t('lockedIn')}</p>
-          <button className="btn btn-ghost btn-small" onClick={() => setEditing(true)}>{t('changePick')}</button>
+          <CoverButton cover={cover} />
+          {!cover.on && <button className="btn btn-ghost btn-small" onClick={() => setEditing(true)}>{t('changePick')}</button>}
         </div>
       ) : (
         <CharacterPicker
@@ -502,10 +530,10 @@ function PickPhase({ view, send, onLeave }: { view: View; send: Send; onLeave: (
               <span className="lock-avatar">
                 {isHost && p.id !== view.me ? (
                   <button className="avatar-btn" onClick={() => setManaging(p.id)} aria-label={t('managePlayer', { name: p.name })}>
-                    <Avatar a={p.avatar} size={44} />
+                    <Avatar a={p.avatar} size={42} />
                   </button>
                 ) : (
-                  <Avatar a={p.avatar} size={44} label={p.name} />
+                  <Avatar a={p.avatar} size={42} label={p.name} />
                 )}
                 <span className="lock-mark" aria-label={p.locked ? t('lockedFor', { name: p.name }) : t('pickingFor', { name: p.name })}>
                   {p.locked ? <Icon name="check" size={14} /> : null}
@@ -567,7 +595,7 @@ function useEvents(view: View) {
   return shown
 }
 
-function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; code: string; onLeave: () => void; notice: ReturnType<typeof useRoom>['notice'] }) {
+function Table({ view, cover, send, code, onLeave, notice }: { view: View; cover: Cover; send: Send; code: string; onLeave: () => void; notice: ReturnType<typeof useRoom>['notice'] }) {
   const [focus, setFocus] = useState<string | null>(null)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
@@ -586,7 +614,7 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
   const voteOnMe = view.vote?.kind === 'guess' && view.vote.subject === view.me
   const notMyTurn = view.turnGuess && !!view.turn && view.turn !== view.me
   const handUp = view.raised.includes(view.me)
-  const myHand = <Hand color={COLORS[me.avatar[0]] ?? COLORS[0]} size={26} />
+  const myHand = <Hand color={COLORS[me.avatar[0]] ?? COLORS[0]} />
   const name = (id: string) => view.players.find(p => p.id === id)?.name ?? '?'
 
   // Two-tap confirmations disarm themselves after 3 s.
@@ -615,6 +643,8 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
           <span>{code}</span>
         </button>
         <div className="nav-tools">
+          {/* Spectators have nothing to hide: the server never sends them a character. */}
+          {!me.spectator && <CoverButton cover={cover} />}
           <MuteToggle />
           <button className="icon-btn" onClick={onLeave} aria-label={t('leaveRoom')} title={t('leaveRoom')}>
             <Icon name="leave" />
@@ -655,7 +685,7 @@ function Table({ view, send, code, onLeave, notice }: { view: View; send: Send; 
         <p className="watchers">
           {t('watchingCount', { count: watchers.length })}
           {watchers.map(w => (
-            <Avatar key={w.id} a={w.avatar} size={22} label={w.name} />
+            <Avatar key={w.id} a={w.avatar} size={28} label={w.name} />
           ))}
         </p>
       )}
@@ -772,7 +802,7 @@ function Seat({ p, view, style, onOpen }: { p: P; view: View; style?: CSSPropert
         <Tag card={card} mine={mine} />
         <span className="seat-avatar">
           <Avatar a={p.avatar} size={56} />
-          {raised && <Hand color={COLORS[p.avatar[0]] ?? COLORS[0]} size={30} className="seat-hand" />}
+          {raised && <Hand color={COLORS[p.avatar[0]] ?? COLORS[0]} className="seat-hand" />}
           {place > 0 && <Medal place={place} />}
           {gaveUp && <span className="badge badge-gaveup" aria-hidden="true">{t('gaveUpBadge')}</span>}
           {turn && <span className="badge badge-turn" aria-hidden="true">{t('turnBadge')}</span>}
@@ -786,23 +816,6 @@ function Seat({ p, view, style, onOpen }: { p: P; view: View; style?: CSSPropert
       </button>
       {mine && <Notepad code={view.code} round={view.round} />}
     </li>
-  )
-}
-
-/** A pointing-up hand (☝) in the player's own colour: "I know who I am!" */
-function Hand({ color, size, className }: { color: string; size: number; className?: string }) {
-  return (
-    <svg className={className} width={(size * 19) / 27} height={size} viewBox="6 1.5 19 27" aria-hidden="true">
-      <g fill={color} stroke="var(--ink)" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round">
-        <path d="M8.6 14V21.5c0 2.2 1.4 3.6 2 6h8.7v-3l1.8-2.2L23.2 18c.4-1.6-.4-3-1.9-3.4L8.6 13.4z" />
-        <rect x="8.6" y="11" width="3.4" height="7.2" rx="1.7" />
-        <rect x="12" y="10.2" width="3.1" height="7.6" rx="1.55" />
-        <rect x="15.1" y="9.4" width="2.9" height="7.8" rx="1.45" />
-        <rect x="18" y="3" width="3.6" height="13.6" rx="1.8" />
-        <path d="M15.8 15.8c0-1.1 1-1.8 2-1.5l4.5 1.3c1 .3 1.4 1.3 1.1 2.3l-.5 1.4c-1.5.3-3.2 0-4.6-.5l-1.4-.6c-.8-.5-1.1-1.4-1.1-2.4z" />
-        <path d="M19.2 18.4c-2.6.9-4.2 3-3.9 5.4" fill="none" />
-      </g>
-    </svg>
   )
 }
 
@@ -822,16 +835,7 @@ function Notepad({ code, round }: { code: string; round: number }) {
   return (
     <>
       <button className="notepad-btn" data-filled={text.trim() ? true : undefined} onClick={() => setOpen(true)} aria-label={t('notes')} title={t('notes')}>
-        <svg width="36" height="36" viewBox="0 0 44 44" aria-hidden="true">
-          <rect x="3" y="6" width="28" height="35" rx="4" fill="#fff8d6" stroke="currentColor" strokeWidth="2.4" />
-          <path d="M3 13.5V10a4 4 0 0 1 4-4h20a4 4 0 0 1 4 4v3.5z" fill="var(--tag)" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" />
-          <path d="M9 3.5v6 M17 3.5v6 M25 3.5v6" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-          <path className="notepad-lines" d="M8.5 21h16 M8.5 27h16 M8.5 33h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          <g transform="rotate(35 31 25)">
-            <rect x="28" y="10" width="6" height="22" rx="1.5" fill="var(--mark)" stroke="currentColor" strokeWidth="2" />
-            <path d="M28 32h6l-3 6z" fill="currentColor" />
-          </g>
-        </svg>
+        <NotepadSprite filled={!!text.trim()} />
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} label={t('notes')}>
         <h2 className="sheet-title">{t('notes')}</h2>
@@ -916,10 +920,11 @@ function Center({ view, send, result, name }: { view: View; send: Send; result: 
   }
   const turn = view.turn
   if (!turn) return null
+  const covered = Object.values(view.cards).every(c => c.hidden) // the Hide button, or spectating
   return (
     <div className="card card-idle" key={`t${turn}`}>
       <p className="card-title">{turn === view.me ? t('yourTurn') : t('theirTurn', { name: name(turn) })}</p>
-      <p className="card-meta">{turn === view.me ? t('yourTurnHint') : t('theirTurnHint')}</p>
+      <p className="card-meta">{turn === view.me ? t('yourTurnHint') : covered ? t('coverOn') : t('theirTurnHint')}</p>
     </div>
   )
 }
@@ -939,7 +944,7 @@ function SeatSheet({ id, view, send, onClose }: { id: string | null; view: View;
       {p && (
         <div className="seat-sheet">
           <div className="seat-sheet-head">
-            <Avatar a={p.avatar} size={64} />
+            <Avatar a={p.avatar} size={84} />
             <h2 className="sheet-title" dir="auto">{p.name}</h2>
           </div>
           <Tag card={card} size="lg" mine={mine} />
@@ -1011,7 +1016,7 @@ function PlayerSheet({ id, view, send, onClose }: { id: string | null; view: Vie
       {p && (
         <div className="seat-sheet">
           <div className="seat-sheet-head">
-            <Avatar a={p.avatar} size={64} />
+            <Avatar a={p.avatar} size={84} />
             <h2 className="sheet-title" dir="auto">{p.name}</h2>
           </div>
           <HostActions p={p} view={view} send={send} onDone={onClose} />
@@ -1256,7 +1261,7 @@ function Reveal({ view, send, onLeave }: { view: View; send: Send; onLeave: () =
             <span className="reveal-place" aria-label={place >= 0 ? t('placeN', { count: place + 1, ordinal: 1 }) : view.gaveUp.includes(id) ? t('gaveUp') : t('didNotGuess')}>
               {place >= 0 ? <Medal place={place + 1} size="lg" /> : view.gaveUp.includes(id) ? <Icon name="flag" size={18} /> : '–'}
             </span>
-            <Avatar a={p!.avatar} size={48} />
+            <Avatar a={p!.avatar} size={56} />
             <div className="reveal-text">
               <p className="reveal-name" dir="auto">{p!.name}</p>
               <p className="reveal-char" dir="auto">{card.char?.name ?? t('swapping')}</p>

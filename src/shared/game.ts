@@ -131,6 +131,13 @@ export type View = {
 
 // ---------- pure helpers ----------
 
+export const HIDDEN_CARD: CardView = { char: null, hidden: true }
+
+/** The same view with every character covered, for a phone left on the table (the Hide button). */
+export function coverCards(v: View): View {
+  return { ...v, cards: Object.fromEntries(Object.keys(v.cards).map(h => [h, HIDDEN_CARD])) }
+}
+
 const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter() : null
 
 /** Trim, collapse whitespace, strip control + bidi-override chars, cap length in graphemes. */
@@ -654,13 +661,15 @@ export class Game {
   }
 
   // ---------- per-player view: the ONLY thing ever sent to a client ----------
+  // Spectators get every card hidden until the reveal: leaving the seat, or a second browser, shows nothing.
 
   viewFor(me: string, now: number): View {
     const s = this.s
     const reveal = s.phase === 'end'
+    const watching = !!this.player(me)?.spectator
     const cards: Record<string, CardView> = {}
     for (const [h, c] of Object.entries(s.cards)) {
-      if (h === me && !reveal && !this.done(me)) cards[h] = { char: null, hidden: true }
+      if (!reveal && (watching || (h === me && !this.done(me)))) cards[h] = HIDDEN_CARD
       else if (!c.char) cards[h] = { char: null, swapping: true }
       else cards[h] = reveal ? { char: c.char, by: c.by } : { char: c.char }
     }

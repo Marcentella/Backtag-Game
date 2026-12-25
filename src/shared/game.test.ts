@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanChar, cleanText, derange, Game, PRESETS, pointsFor, resolveVote, type Ballot } from './game'
+import { cleanChar, cleanText, coverCards, derange, Game, PRESETS, pointsFor, resolveVote, type Ballot } from './game'
 import { HOST_GRACE_MS, VOTE_TIMEOUT_MS } from './config'
 import { type Avatar, COLOR_ORDER, COLORS } from './avatar'
 
@@ -278,6 +278,31 @@ describe('game flow', () => {
     g.handle(late, { t: 'rematch' }, 0)
     expect(g.s.phase).toBe('pick')
     expect(g.s.players.every(p => !p.spectator)).toBe(true)
+  })
+
+  it('spectators never receive a character before the reveal, even after leaving their seat', () => {
+    const { g, ids } = dealt(4)
+    const secret = /Secret-/
+    const late = (g.join(tok(9), 'Second phone', AV, 0) as { id: string }).id
+    expect(JSON.stringify(g.viewFor(late, 0))).not.toMatch(secret)
+    g.handle(ids[1], { t: 'leave' }, 0)
+    const back = (g.join(tok(1), 'P1', AV, 0) as { id: string }).id
+    expect(back).toBe(ids[1])
+    const v = g.viewFor(back, 0)
+    expect(Object.keys(v.cards)).toHaveLength(3)
+    expect(JSON.stringify(v)).not.toMatch(secret)
+    g.handle(ids[2], { t: 'giveUp' }, 0) // a finished player's card stays covered for them too
+    expect(JSON.stringify(g.viewFor(back, 0))).not.toMatch(secret)
+    g.handle(g.s.hostId!, { t: 'end' }, 0)
+    expect(g.viewFor(back, 0).cards[ids[2]].char?.name).toMatch(secret)
+  })
+
+  it('the Hide button covers every character, your own revealed one included', () => {
+    const { g, ids } = dealt(3)
+    g.handle(ids[0], { t: 'giveUp' }, 0)
+    const v = g.viewFor(ids[0], 0)
+    expect(JSON.stringify(v)).toContain('Secret-')
+    expect(JSON.stringify(coverCards(v))).not.toContain('Secret-')
   })
 
   it('giving up: out of the turn order, sees their character, can’t guess, scores 0', () => {

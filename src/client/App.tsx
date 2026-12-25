@@ -48,7 +48,7 @@ export function App() {
     <header className="nav">
       {profile ? (
         <button className="me-chip" onClick={() => setEditing(true)} aria-label={t('editProfile')}>
-          <Avatar a={profile.avatar} size={34} />
+          <Avatar a={profile.avatar} size={35} />
           <span className="me-name" dir="auto">{profile.name}</span>
           <Icon name="pencil" size={16} />
         </button>
