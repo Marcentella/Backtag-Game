@@ -8,6 +8,10 @@
 </p>
 
 <p align="center">
+  <a href="https://backtag.zaindotea.workers.dev"><b>▶ Play Backtag now</b></a>
+</p>
+
+<p align="center">
   <a href="#how-a-round-goes">How to play</a> ·
   <a href="#leave-your-phone-on-the-table">Hide</a> ·
   <a href="#make-your-player">Players</a> ·
